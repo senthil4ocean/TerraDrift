@@ -106,6 +106,21 @@
     .legend-swatch-row { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: #1e293b; margin-top: 4px; }
     .swatch-line { width: 26px; display: inline-block; }
 
+    /* Live Map Measurement Badge */
+    #liveMeasureBadge {
+      position: absolute; bottom: 24px; left: 14px; z-index: 900;
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid #334155; border-radius: 7px; padding: 7px 10px;
+      font-size: 11px; line-height: 1.45; display: none;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28); pointer-events: none;
+    }
+    .aoi-metrics-box {
+      display: none; background: #ffffff; border: 1px solid #cbd5e1;
+      border-radius: 6px; padding: 7px 8px; margin-top: 6px; font-size: 10.5px; color: #1e293b;
+    }
+    .aoi-metrics-primary { font-weight: 700; color: #0369a1; margin-bottom: 4px; font-size: 11px; }
+    .aoi-metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; color: #475569; }
+
     canvas {
       background: #ffffff; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24);
       max-width: 100%; max-height: 92vh; width: auto; height: auto;
@@ -117,7 +132,22 @@
       #sidebar, #topTabs, #mapView { display: none !important; }
       #mainArea { display: block !important; width: 100% !important; }
       #plateView { display: flex !important; padding: 0 !important; background: #ffffff !important; height: auto !important; }
-      canvas { box-shadow: none !important; width: 100% !important; height: auto !important; max-height: 96vh !important; object-fit: contain; }
+      /* Live Map Measurement Badge */
+    #liveMeasureBadge {
+      position: absolute; bottom: 24px; left: 14px; z-index: 900;
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid #334155; border-radius: 7px; padding: 7px 10px;
+      font-size: 11px; line-height: 1.45; display: none;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28); pointer-events: none;
+    }
+    .aoi-metrics-box {
+      display: none; background: #ffffff; border: 1px solid #cbd5e1;
+      border-radius: 6px; padding: 7px 8px; margin-top: 6px; font-size: 10.5px; color: #1e293b;
+    }
+    .aoi-metrics-primary { font-weight: 700; color: #0369a1; margin-bottom: 4px; font-size: 11px; }
+    .aoi-metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; color: #475569; }
+
+    canvas { box-shadow: none !important; width: 100% !important; height: auto !important; max-height: 96vh !important; object-fit: contain; }
     }
   </style>
 </head>
@@ -187,11 +217,29 @@
         <input type="file" id="aoiFileUpload" accept=".geojson,.json,.kml,.kmz,.csv,.zip,.shp" style="font-size:11px; padding:3px;" />
       </div>
 
+      <div class="field" style="margin-top:4px;">
+        <label>Measurement Display Unit</label>
+        <select id="measureUnit">
+          <option value="auto" selected>All Units (sq.m, sq.km, ha, acre, cent, sq.ft)</option>
+          <option value="sqm">Square Meters (sq.m) &amp; Meters</option>
+          <option value="sqkm">Square Kilometers (sq.km) &amp; km</option>
+          <option value="hectare">Hectares (ha) &amp; Meters</option>
+          <option value="acre">Acres &amp; Feet</option>
+          <option value="cent">Cents &amp; Feet</option>
+          <option value="sqft">Square Feet (sq.ft) &amp; Feet</option>
+        </select>
+      </div>
+
       <div class="row" style="justify-content:space-between; margin-top:4px;">
         <div id="aoiSummary" style="font-size:11px; color:#0369a1; font-weight:600; flex:1;">
           Draw a Polygon, Rectangle, Line, or Point on the map.
         </div>
         <button id="clearAoiBtn" class="outline sm" type="button" style="display:none;">Clear</button>
+      </div>
+
+      <div id="aoiMetricsBox" class="aoi-metrics-box">
+        <div id="aoiMetricsPrimary" class="aoi-metrics-primary"></div>
+        <div id="aoiMetricsGrid" class="aoi-metrics-grid"></div>
       </div>
     </div>
 
@@ -299,7 +347,9 @@
           <label>Map Background</label>
           <select id="basemapStyle">
             <option value="white" selected>Clean White</option>
-            <option value="satellite">Google Earth Satellite</option>
+            <option value="google_hybrid">Google Satellite Hybrid</option>
+            <option value="esri_hybrid">Esri Satellite Hybrid</option>
+            <option value="satellite">Satellite (No Labels)</option>
             <option value="topo">Topography Map</option>
           </select>
         </div>
@@ -368,13 +418,12 @@
 
       <div class="grid-2 field">
         <div>
-          <label>Interactive Map Layer (Tab 1)</label>
-          <select id="layerMode">
-            <option value="elev" selected>Elevation + Contours</option>
-            <option value="elevClean">Elevation Only</option>
-            <option value="slopeContours">Slope + Contours</option>
-            <option value="slope">Slope Only</option>
-            <option value="contoursOnly">Contours Over Basemap</option>
+          <label>Footer Information</label>
+          <select id="footerMode">
+            <option value="all" selected>Dataset + Area + Copyright</option>
+            <option value="area">Area + Copyright</option>
+            <option value="data">Dataset + Copyright</option>
+            <option value="copyright">Copyright Only</option>
           </select>
         </div>
         <div>
@@ -384,6 +433,17 @@
             <input type="number" id="overlayOpacityNum" min="0" max="100" value="88" style="width:52px; padding:5px 4px; text-align:center;" />
           </div>
         </div>
+      </div>
+
+      <div class="field">
+        <label>Interactive Map Layer (Tab 1)</label>
+        <select id="layerMode">
+          <option value="elev" selected>Elevation + Contours</option>
+          <option value="elevClean">Elevation Only</option>
+          <option value="slopeContours">Slope + Contours</option>
+          <option value="slope">Slope Only</option>
+          <option value="contoursOnly">Contours Over Basemap</option>
+        </select>
       </div>
 
       <div class="row field" style="margin-top:8px;">
@@ -422,6 +482,7 @@
 
     <div id="mapView">
       <div id="leafletMap"></div>
+      <div id="liveMeasureBadge"></div>
       <div id="floatingLegend">
         <div id="legTitle" style="font-size:12px; font-weight:700; color:#0f172a;">Elevation</div>
         <div id="legRampWrap">
@@ -454,9 +515,17 @@
     const PLATE_H = 980;
     const PLATE_SCALE = 2;
 
+    const googleHybrid = L.tileLayer(
+      '/api/tile/google_hybrid/{z}/{x}/{y}.png',
+      { attribution: 'Google Satellite Hybrid', maxZoom: 20 }
+    );
+    const esriSatBase = L.tileLayer('/api/tile/satellite/{z}/{x}/{y}.png', { attribution: 'Esri Imagery', maxZoom: 19 });
+    const esriRoads = L.tileLayer('/api/tile/esri_roads/{z}/{x}/{y}.png', { maxZoom: 19 });
+    const esriPlaces = L.tileLayer('/api/tile/esri_places/{z}/{x}/{y}.png', { maxZoom: 19 });
+    const esriHybrid = L.layerGroup([esriSatBase, esriRoads, esriPlaces]);
     const satellite = L.tileLayer(
       '/api/tile/satellite/{z}/{x}/{y}.png',
-      { attribution: 'Satellite Imagery', maxZoom: 19 }
+      { attribution: 'Esri Satellite Imagery', maxZoom: 19 }
     );
     const topoMap = L.tileLayer(
       '/api/tile/topo/{z}/{x}/{y}.png',
@@ -467,9 +536,15 @@
       { attribution: 'OpenStreetMap' }
     );
 
-    const map = L.map('leafletMap', { center: [13.00, 80.20], zoom: 12, layers: [satellite] });
+    const map = L.map('leafletMap', { center: [13.00, 80.20], zoom: 12, layers: [googleHybrid] });
     L.control.layers(
-      { 'Google Earth Satellite': satellite, 'Topography Map': topoMap, 'Street Map': streets },
+      {
+        'Google Satellite Hybrid': googleHybrid,
+        'Esri Satellite Hybrid': esriHybrid,
+        'Esri Satellite (No Labels)': satellite,
+        'Topography Map': topoMap,
+        'Street Map (OSM)': streets
+      },
       null,
       { position: 'topright' }
     ).addTo(map);
@@ -546,6 +621,179 @@
       return ring;
     }
 
+    function geodesicRingAreaSqM(ringLonLat) {
+      if (!ringLonLat || ringLonLat.length < 3) return 0;
+      const R = 6371008.8;
+      const toRad = (d) => (d * Math.PI) / 180;
+      let area = 0;
+      const n = ringLonLat.length;
+      for (let i = 0; i < n; i++) {
+        const p1 = ringLonLat[i];
+        const p2 = ringLonLat[(i + 1) % n];
+        area += toRad(p2[0] - p1[0]) * (2 + Math.sin(toRad(p1[1])) + Math.sin(toRad(p2[1])));
+      }
+      return Math.abs((area * R * R) / 2);
+    }
+
+    function geodesicCoordsLengthM(coordsLonLat, closed = false) {
+      if (!coordsLonLat || coordsLonLat.length < 2) return 0;
+      let len = 0;
+      for (let i = 0; i < coordsLonLat.length - 1; i++) {
+        len += haversineMeters(coordsLonLat[i][1], coordsLonLat[i][0], coordsLonLat[i + 1][1], coordsLonLat[i + 1][0]);
+      }
+      if (closed && coordsLonLat.length > 2) {
+        const first = coordsLonLat[0], last = coordsLonLat[coordsLonLat.length - 1];
+        if (first[0] !== last[0] || first[1] !== last[1]) {
+          len += haversineMeters(last[1], last[0], first[1], first[0]);
+        }
+      }
+      return len;
+    }
+
+    function computeGeometryMetrics(geom, bufferM) {
+      if (!geom) return { areaSqM: 0, lengthM: 0, isLine: false };
+      if (geom.type === 'Point') {
+        const r = bufferM || 500;
+        return { areaSqM: Math.PI * r * r, lengthM: 2 * Math.PI * r, isLine: false };
+      }
+      if (geom.type === 'LineString') {
+        const lenM = geodesicCoordsLengthM(geom.coordinates, false);
+        const latlngs = geom.coordinates.map((c) => ({ lat: c[1], lng: c[0] }));
+        const ring = bufferLinePreviewRings(latlngs, bufferM || 500);
+        return { areaSqM: geodesicRingAreaSqM(ring), lengthM: lenM, isLine: true };
+      }
+      if (geom.type === 'Polygon') {
+        const rings = geom.coordinates || [];
+        let area = rings.length ? geodesicRingAreaSqM(rings[0]) : 0;
+        for (let i = 1; i < rings.length; i++) area -= geodesicRingAreaSqM(rings[i]);
+        const perim = rings.length ? geodesicCoordsLengthM(rings[0], true) : 0;
+        return { areaSqM: Math.max(0, area), lengthM: perim, isLine: false };
+      }
+      if (geom.type === 'MultiPolygon') {
+        let area = 0, perim = 0;
+        (geom.coordinates || []).forEach((poly) => {
+          if (poly.length) {
+            area += geodesicRingAreaSqM(poly[0]);
+            for (let i = 1; i < poly.length; i++) area -= geodesicRingAreaSqM(poly[i]);
+            perim += geodesicCoordsLengthM(poly[0], true);
+          }
+        });
+        return { areaSqM: Math.max(0, area), lengthM: perim, isLine: false };
+      }
+      if (geom.type === 'GeometryCollection') {
+        return (geom.geometries || []).reduce((acc, g) => {
+          const m = computeGeometryMetrics(g, bufferM);
+          return { areaSqM: acc.areaSqM + m.areaSqM, lengthM: acc.lengthM + m.lengthM, isLine: acc.isLine && m.isLine };
+        }, { areaSqM: 0, lengthM: 0, isLine: false });
+      }
+      return { areaSqM: 0, lengthM: 0, isLine: false };
+    }
+
+    function formatAreaByUnit(areaSqM, unitKey) {
+      const sqkm = areaSqM / 1e6;
+      const ha = areaSqM / 10000;
+      const acres = areaSqM / 4046.8564224;
+      const cents = areaSqM / 40.468564224;
+      const sqft = areaSqM * 10.7639104167;
+      if (unitKey === 'sqm') return `${Math.round(areaSqM).toLocaleString()} sq.m`;
+      if (unitKey === 'sqkm') return `${sqkm.toFixed(4)} sq.km`;
+      if (unitKey === 'hectare') return `${ha.toFixed(3)} ha`;
+      if (unitKey === 'acre') return `${acres.toFixed(3)} acres`;
+      if (unitKey === 'cent') return `${cents.toFixed(2)} cents`;
+      if (unitKey === 'sqft') return `${Math.round(sqft).toLocaleString()} sq.ft`;
+      return `${sqkm.toFixed(3)} sq.km (${ha.toFixed(2)} ha)`;
+    }
+
+    function formatLengthByUnit(lenM, unitKey) {
+      const km = lenM / 1000;
+      const ft = lenM * 3.280839895;
+      if (unitKey === 'sqkm') return `${km.toFixed(3)} km`;
+      if (unitKey === 'acre' || unitKey === 'cent' || unitKey === 'sqft') return `${Math.round(ft).toLocaleString()} ft`;
+      if (unitKey === 'sqm' || unitKey === 'hectare') return `${Math.round(lenM).toLocaleString()} m`;
+      return `${Math.round(lenM).toLocaleString()} m (${km.toFixed(3)} km | ${Math.round(ft).toLocaleString()} ft)`;
+    }
+
+    function renderAoiMetrics(geom, bufferM) {
+      const box = document.getElementById('aoiMetricsBox');
+      if (!geom) {
+        box.style.display = 'none';
+        return;
+      }
+      const m = computeGeometryMetrics(geom, bufferM);
+      const unitKey = document.getElementById('measureUnit').value;
+      const lenLbl = m.isLine ? 'Length' : 'Perimeter';
+      document.getElementById('aoiMetricsPrimary').textContent =
+        `Area: ${formatAreaByUnit(m.areaSqM, unitKey)} · ${lenLbl}: ${formatLengthByUnit(m.lengthM, unitKey === 'auto' ? 'sqm' : unitKey)}`;
+
+      const a = m.areaSqM;
+      const l = m.lengthM;
+      document.getElementById('aoiMetricsGrid').innerHTML = `
+        <span><b>sq.m:</b> ${Math.round(a).toLocaleString()}</span>
+        <span><b>sq.km:</b> ${(a / 1e6).toFixed(4)}</span>
+        <span><b>Hectare:</b> ${(a / 10000).toFixed(3)} ha</span>
+        <span><b>Acre:</b> ${(a / 4046.8564224).toFixed(3)} ac</span>
+        <span><b>Cent:</b> ${(a / 40.468564224).toFixed(2)}</span>
+        <span><b>sq.ft:</b> ${Math.round(a * 10.7639104167).toLocaleString()}</span>
+        <span><b>m / km:</b> ${Math.round(l).toLocaleString()} m (${(l / 1000).toFixed(2)} km)</span>
+        <span><b>Feet:</b> ${Math.round(l * 3.280839895).toLocaleString()} ft</span>
+      `;
+      box.style.display = 'block';
+    }
+
+    // Live measurement overlay while actively drawing on the map
+    let activeDrawHandler = null;
+    let activeDrawType = null;
+    map.on('draw:drawstart', (e) => {
+      activeDrawType = e.layerType;
+      activeDrawHandler = drawControl._toolbars && drawControl._toolbars.draw && drawControl._toolbars.draw._activeMode
+        ? drawControl._toolbars.draw._activeMode.handler
+        : null;
+    });
+    map.on('draw:drawstop', () => {
+      activeDrawType = null;
+      activeDrawHandler = null;
+      document.getElementById('liveMeasureBadge').style.display = 'none';
+    });
+
+    function updateLiveDrawBadge(cursorLatLng) {
+      const badge = document.getElementById('liveMeasureBadge');
+      if (!activeDrawType || !activeDrawHandler) {
+        badge.style.display = 'none';
+        return;
+      }
+      if (activeDrawType === 'rectangle' && activeDrawHandler._shape) {
+        const b = activeDrawHandler._shape.getBounds();
+        const sw = b.getSouthWest(), ne = b.getNorthEast();
+        const ring = [[sw.lng, sw.lat], [ne.lng, sw.lat], [ne.lng, ne.lat], [sw.lng, ne.lat], [sw.lng, sw.lat]];
+        const area = geodesicRingAreaSqM(ring);
+        const perim = geodesicCoordsLengthM(ring, true);
+        badge.innerHTML =
+          `<b>Live Rectangle:</b> ${(area / 1e6).toFixed(4)} sq.km | ${Math.round(area).toLocaleString()} sq.m | ${(area / 10000).toFixed(2)} ha<br>` +
+          `${(area / 4046.8564224).toFixed(2)} acres | ${(area / 40.468564224).toFixed(1)} cents | ${Math.round(area * 10.7639104167).toLocaleString()} sq.ft<br>` +
+          `<b>Perimeter:</b> ${Math.round(perim).toLocaleString()} m (${(perim / 1000).toFixed(3)} km | ${Math.round(perim * 3.280839895).toLocaleString()} ft)`;
+        badge.style.display = 'block';
+      } else if ((activeDrawType === 'polygon' || activeDrawType === 'polyline') && activeDrawHandler._markers) {
+        const pts = activeDrawHandler._markers.map((m) => {
+          const ll = m.getLatLng();
+          return [ll.lng, ll.lat];
+        });
+        if (cursorLatLng) pts.push([cursorLatLng.lng, cursorLatLng.lat]);
+        if (pts.length >= 2) {
+          const isPoly = activeDrawType === 'polygon';
+          const len = geodesicCoordsLengthM(pts, isPoly);
+          const area = isPoly && pts.length >= 3 ? geodesicRingAreaSqM(pts) : 0;
+          badge.innerHTML = isPoly
+            ? `<b>Live Polygon:</b> ${(area / 1e6).toFixed(4)} sq.km | ${Math.round(area).toLocaleString()} sq.m | ${(area / 10000).toFixed(2)} ha<br>` +
+              `${(area / 4046.8564224).toFixed(2)} acres | ${(area / 40.468564224).toFixed(1)} cents | ${Math.round(area * 10.7639104167).toLocaleString()} sq.ft<br>` +
+              `<b>Perimeter:</b> ${Math.round(len).toLocaleString()} m (${(len / 1000).toFixed(3)} km | ${Math.round(len * 3.280839895).toLocaleString()} ft)`
+            : `<b>Live Line:</b> ${Math.round(len).toLocaleString()} m | ${(len / 1000).toFixed(3)} km | ${Math.round(len * 3.280839895).toLocaleString()} ft`;
+          badge.style.display = 'block';
+        }
+      }
+    }
+    map.on('mousemove', (e) => updateLiveDrawBadge(e.latlng));
+    map.on('draw:drawvertex', () => updateLiveDrawBadge(null));
+
     function previewBufferIfPointOrLine(geom) {
       bufferedAoiLayer.clearLayers();
       const bufM = Number(document.getElementById('bufferPreset').value) || 500;
@@ -593,6 +841,7 @@
         L.polygon(leafletLatLngs, { color: '#00E5FF', weight: 2.5, fillOpacity: 0.12 }).addTo(bufferedAoiLayer);
         document.getElementById('aoiSummary').textContent = 'AOI Ready: ' + label;
         document.getElementById('clearAoiBtn').style.display = 'inline-block';
+        renderAoiMetrics(activeGeometryForApi, bufM);
       }
     }
 
@@ -600,6 +849,7 @@
       drawnItems.clearLayers();
       drawnItems.addLayer(e.layer);
       updateAoiFromLayer(e.layer);
+      document.getElementById('liveMeasureBadge').style.display = 'none';
     });
     map.on(L.Draw.Event.EDITED, (e) => e.layers.eachLayer((lyr) => updateAoiFromLayer(lyr)));
     map.on(L.Draw.Event.DELETED, clearAoiState);
@@ -611,6 +861,7 @@
       activeGeometryForApi = null;
       document.getElementById('aoiSummary').textContent = 'Draw a Polygon, Rectangle, Line, or Point on the map.';
       document.getElementById('clearAoiBtn').style.display = 'none';
+      document.getElementById('aoiMetricsBox').style.display = 'none';
     }
 
     document.getElementById('clearAoiBtn').addEventListener('click', clearAoiState);
@@ -620,7 +871,15 @@
         updateAoiFromLayer(lastDrawnLayer);
       } else if (activeGeometryForApi) {
         previewBufferIfPointOrLine(activeGeometryForApi);
+        renderAoiMetrics(activeGeometryForApi, Number(document.getElementById('bufferPreset').value) || 500);
       }
+    });
+
+    document.getElementById('measureUnit').addEventListener('change', () => {
+      if (activeGeometryForApi) {
+        renderAoiMetrics(activeGeometryForApi, activeBufferMeters);
+      }
+      renderPlate();
     });
 
     document.getElementById('regionPreset').addEventListener('change', (e) => {
@@ -710,6 +969,7 @@
 
           document.getElementById('aoiSummary').textContent = `AOI Ready: ${json.summary}`;
           document.getElementById('clearAoiBtn').style.display = 'inline-block';
+          renderAoiMetrics(json.geometry, activeBufferMeters);
         } catch (err) {
           activeGeometryForApi = null;
           document.getElementById('aoiSummary').textContent = 'Upload Error: ' + err.message;
@@ -748,13 +1008,14 @@
 
     document.getElementById('basemapStyle').addEventListener('change', (e) => {
       const val = e.target.value;
-      if (val === 'satellite') {
-        map.removeLayer(topoMap); map.removeLayer(streets);
-        if (!map.hasLayer(satellite)) map.addLayer(satellite);
-      } else if (val === 'topo') {
-        map.removeLayer(satellite); map.removeLayer(streets);
-        if (!map.hasLayer(topoMap)) map.addLayer(topoMap);
-      }
+      [googleHybrid, esriHybrid, satellite, topoMap, streets].forEach((lyr) => {
+        if (map.hasLayer(lyr)) map.removeLayer(lyr);
+      });
+      if (val === 'google_hybrid') map.addLayer(googleHybrid);
+      else if (val === 'esri_hybrid') map.addLayer(esriHybrid);
+      else if (val === 'satellite') map.addLayer(satellite);
+      else if (val === 'topo') map.addLayer(topoMap);
+      else map.addLayer(googleHybrid);
       renderPlate();
     });
 
@@ -997,8 +1258,7 @@
       return 16;
     }
 
-    function drawBasemapTilesOnPanel(style, bbox, ox, oy, dw, dh) {
-      if (style !== 'satellite' && style !== 'topo') return;
+    function drawTileLayerStackOnPanel(layerStyles, bbox, ox, oy, dw, dh) {
       const z = chooseBasemapZoom(bbox, dw);
       const n = 1 << z;
       const fxMin = lonToTileX(bbox[0], z);
@@ -1016,31 +1276,40 @@
       ctx.rect(ox, oy, dw, dh);
       ctx.clip();
 
-      for (let tx = txStart; tx <= txEnd; tx++) {
-        for (let ty = tyStart; ty <= tyEnd; ty++) {
-          const url = `/api/tile/${style}/${z}/${tx}/${ty}.png`;
-          const entry = tileCache.get(url);
-          if (entry && entry.img) {
-            const px0 = ox + ((tx - fxMin) / (fxMax - fxMin)) * dw;
-            const px1 = ox + ((tx + 1 - fxMin) / (fxMax - fxMin)) * dw;
-            const py0 = oy + ((ty - fyMin) / (fyMax - fyMin)) * dh;
-            const py1 = oy + ((ty + 1 - fyMin) / (fyMax - fyMin)) * dh;
-            ctx.drawImage(entry.img, px0, py0, px1 - px0 + 0.6, py1 - py0 + 0.6);
-          } else if (!entry) {
-            const record = { loading: true, img: null };
-            tileCache.set(url, record);
-            const tImg = new Image();
-            tImg.onload = () => {
-              record.loading = false;
-              record.img = tImg;
-              renderPlate();
-            };
-            tImg.onerror = () => { record.loading = false; };
-            tImg.src = url;
+      layerStyles.forEach((tileStyle) => {
+        for (let tx = txStart; tx <= txEnd; tx++) {
+          for (let ty = tyStart; ty <= tyEnd; ty++) {
+            const url = `/api/tile/${tileStyle}/${z}/${tx}/${ty}.png`;
+            const entry = tileCache.get(url);
+            if (entry && entry.img) {
+              const px0 = ox + ((tx - fxMin) / (fxMax - fxMin)) * dw;
+              const px1 = ox + ((tx + 1 - fxMin) / (fxMax - fxMin)) * dw;
+              const py0 = oy + ((ty - fyMin) / (fyMax - fyMin)) * dh;
+              const py1 = oy + ((ty + 1 - fyMin) / (fyMax - fyMin)) * dh;
+              ctx.drawImage(entry.img, px0, py0, px1 - px0 + 0.6, py1 - py0 + 0.6);
+            } else if (!entry) {
+              const record = { loading: true, img: null };
+              tileCache.set(url, record);
+              const tImg = new Image();
+              tImg.onload = () => {
+                record.loading = false;
+                record.img = tImg;
+                renderPlate();
+              };
+              tImg.onerror = () => { record.loading = false; };
+              tImg.src = url;
+            }
           }
         }
-      }
+      });
       ctx.restore();
+    }
+
+    function drawBasemapTilesOnPanel(style, bbox, ox, oy, dw, dh) {
+      if (style === 'google_hybrid') drawTileLayerStackOnPanel(['google_hybrid'], bbox, ox, oy, dw, dh);
+      else if (style === 'esri_hybrid') drawTileLayerStackOnPanel(['satellite', 'esri_roads', 'esri_places'], bbox, ox, oy, dw, dh);
+      else if (style === 'satellite') drawTileLayerStackOnPanel(['satellite'], bbox, ox, oy, dw, dh);
+      else if (style === 'topo') drawTileLayerStackOnPanel(['topo'], bbox, ox, oy, dw, dh);
     }
 
     function projectLonLatToCanvas(lon, lat, bbox, ox, oy, dw, dh) {
@@ -1371,7 +1640,7 @@
           ox = x + padX + (availW - drawW) / 2;
         }
 
-        if (basemapStyle === 'satellite' || basemapStyle === 'topo') {
+        if (basemapStyle !== 'white') {
           drawBasemapTilesOnPanel(basemapStyle, state.bbox, ox, oy, drawW, drawH);
         }
 
@@ -1494,7 +1763,28 @@
         });
       }
 
-      // Clean footer copyright only
+      // Footer: Dataset + Area based on user requirement + TerraDrift copyright
+      const footerMode = document.getElementById('footerMode').value;
+      const measureUnit = document.getElementById('measureUnit').value;
+      const areaSqM = state.areaSqM || (state.areaSqKm * 1e6);
+      const areaStr = formatAreaByUnit(areaSqM, measureUnit);
+
+      const leftParts = [];
+      if (footerMode === 'all' || footerMode === 'data') {
+        leftParts.push(`Dataset: ${state.demSource}`);
+      }
+      if (footerMode === 'all' || footerMode === 'area') {
+        leftParts.push(`AOI Area: ${areaStr}`);
+      }
+
+      if (leftParts.length) {
+        ctx.fillStyle = '#475569';
+        ctx.font = '10px Segoe UI, Arial';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(leftParts.join('   |   '), sidePad + 2, PLATE_H - 7);
+      }
+
       ctx.fillStyle = '#475569';
       ctx.font = 'bold 10.5px Segoe UI, Arial';
       ctx.textAlign = 'right';
@@ -1536,7 +1826,7 @@
       document.getElementById(id).addEventListener('change', () => { updateInteractiveOverlay(); renderPlate(); });
     });
 
-    ['plateLayout', 'contourStyle', 'labelMode', 'scaleUnit', 'frameStyle', 'mainBannerTitle', 'leftPanelTitle', 'rightPanelTitle', 'mapAuthor'].forEach((id) => {
+    ['plateLayout', 'footerMode', 'contourStyle', 'labelMode', 'scaleUnit', 'frameStyle', 'mainBannerTitle', 'leftPanelTitle', 'rightPanelTitle', 'mapAuthor'].forEach((id) => {
       document.getElementById(id).addEventListener('input', () => { updateInteractiveOverlay(); renderPlate(); });
       document.getElementById(id).addEventListener('change', () => { updateInteractiveOverlay(); renderPlate(); });
     });

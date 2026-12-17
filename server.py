@@ -482,28 +482,41 @@ def process_aoi_workflow(payload):
 
     contour_count = int(contour_meta.get('count') or 0)
     raw_vecs = contour_meta.get('vectors') or []
+    def _extract_line_parts(coords_obj):
+        if not isinstance(coords_obj, list) or not coords_obj:
+            return []
+        first = coords_obj[0]
+        if isinstance(first, (list, tuple)) and first and isinstance(first[0], (int, float)):
+            return [coords_obj]
+        parts = []
+        for sub in coords_obj:
+            parts.extend(_extract_line_parts(sub))
+        return parts
+
     contour_vectors = []
     contour_labels = []
     for item in raw_vecs:
-        pts = item.get('pts') or []
-        if len(pts) < 2:
-            continue
-        rounded_pts = [[round(float(p[0]), 6), round(float(p[1]), 6)] for p in pts]
         is_idx = item.get('is_index') == 1
         elev_val = item.get('elev')
-        contour_vectors.append({
-            'elev': elev_val,
-            'isIndex': is_idx,
-            'pts': rounded_pts
-        })
-        if len(contour_labels) < 70:
-            mid = rounded_pts[len(rounded_pts) // 2]
-            contour_labels.append({
-                'lon': mid[0],
-                'lat': mid[1],
+        for part in _extract_line_parts(item.get('pts') or []):
+            if len(part) < 2:
+                continue
+            rounded_pts = [[round(float(p[0]), 6), round(float(p[1]), 6)] for p in part if len(p) >= 2]
+            if len(rounded_pts) < 2:
+                continue
+            contour_vectors.append({
                 'elev': elev_val,
-                'isIndex': is_idx
+                'isIndex': is_idx,
+                'pts': rounded_pts
             })
+            if len(contour_labels) < 70:
+                mid = rounded_pts[len(rounded_pts) // 2]
+                contour_labels.append({
+                    'lon': mid[0],
+                    'lat': mid[1],
+                    'elev': elev_val,
+                    'isIndex': is_idx
+                })
 
     export_scale = analysis_scale
     aoi_fc = ee.FeatureCollection([ee.Feature(aoi, {'name': 'AOI', 'area_sqkm': round(area_sqkm, 3)})])
@@ -557,6 +570,7 @@ def process_aoi_workflow(payload):
         'exportGridM': export_scale,
         'bbox': [round(xmin, 6), round(ymin, 6), round(xmax, 6), round(ymax, 6)],
         'areaSqKm': round(area_sqkm, 2),
+        'areaSqM': round(area_sqm, 2),
         'zMin': round(elev_min, 2),
         'zMax': round(elev_max, 2),
         'sMin': round(slope_min, 2),
@@ -826,6 +840,9 @@ def parse_uploaded_aoi(payload):
 
 TILE_PROVIDERS = {
     'satellite': 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    'esri_places': 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    'esri_roads': 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+    'google_hybrid': 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
     'topo': 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'
 }
 
@@ -873,7 +890,7 @@ class WebGISHandler(BaseHTTPRequestHandler):
                 'error': _ee_init_error
             })
         elif self.path.startswith('/api/tile/'):
-            m = re.match(r'^/api/tile/(satellite|topo)/(\d+)/(\d+)/(\d+)(?:\.\w+)?$', self.path.split('?')[0])
+            m = re.match(r'^/api/tile/(satellite|esri_places|esri_roads|google_hybrid|topo)/(\d+)/(\d+)/(\d+)(?:\.\w+)?$', self.path.split('?')[0])
             if not m:
                 self.send_error(400, 'Invalid tile path')
                 return
