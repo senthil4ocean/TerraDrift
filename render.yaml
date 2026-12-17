@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: terradrift
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: EE_PROJECT
+        value: coastsat-8824
+      - key: EE_SERVICE_ACCOUNT
+        sync: false
+      - key: EE_KEY_JSON
+        sync: false
