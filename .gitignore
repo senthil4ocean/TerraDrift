@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv/
+venv/
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TerraDrift — Precision Terrain &amp; Relief Mapping</title>
+  <link rel="icon" type="image/jpeg" href="/assets/terradrift-logo.jpg" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif; }
+    body { margin: 0; display: flex; height: 100vh; background: #e2e8f0; color: #0f172a; overflow: hidden; }
+
+    /* Sidebar */
+    #sidebar {
+      width: 405px; background: #ffffff; border-right: 1px solid #cbd5e1;
+      padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; z-index: 1000;
+    }
+    .brand-header {
+      background: #020611;
+      border-radius: 9px; padding: 6px 8px; border: 1px solid #1e293b;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+      overflow: hidden;
+    }
+    .brand-logo-img {
+      width: 100%; height: 108px; object-fit: contain; display: block;
+    }
+
+    .step-badge {
+      display: inline-block; background: #e0e7ff; color: #1e40af; font-weight: 700;
+      font-size: 10px; letter-spacing: 0.45px; padding: 2.5px 8px; border-radius: 999px; margin-bottom: 7px;
+      text-transform: uppercase;
+    }
+    .box {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 11px;
+    }
+    .field { margin-bottom: 7px; }
+    .field:last-child { margin-bottom: 0; }
+    label { font-size: 11px; font-weight: 700; color: #334155; display: block; margin-bottom: 3px; }
+    input[type="text"], input[type="number"], select {
+      width: 100%; padding: 6.5px 8px; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 12px; background: #ffffff; color: #0f172a;
+    }
+    select:focus, input:focus { outline: 2px solid #93c5fd; border-color: #2563eb; }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+    button {
+      width: 100%; padding: 9px 10px; border: none; border-radius: 6px; font-size: 12.5px;
+      font-weight: 700; cursor: pointer; background: #1d4ed8; color: #fff; transition: 0.15s;
+    }
+    button:hover { background: #1e40af; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    button.green { background: #047857; letter-spacing: 0.3px; }
+    button.green:hover { background: #065f46; }
+    button.outline { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; font-weight: 600; }
+    button.outline:hover { background: #e2e8f0; }
+    button.sm { width: auto; padding: 6px 10px; font-size: 11px; white-space: nowrap; }
+
+    /* Live Processing Pipeline Box */
+    #pipelineBox {
+      display: none; background: #eff6ff; border: 1px solid #93c5fd; border-radius: 7px; padding: 9px;
+      font-size: 11.5px; color: #1e3a8a; margin-top: 8px;
+    }
+    .pipe-step { margin: 3px 0; font-weight: 600; }
+
+    /* Clipped Image Thumbnails */
+    .preview-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+    .preview-card {
+      background: #fff; border: 1.5px solid #cbd5e1; border-radius: 6px; padding: 4px; text-align: center; cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .preview-card.active { border-color: #1d4ed8; box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.2); }
+    .preview-card img { width: 100%; height: 66px; object-fit: contain; border-radius: 3px; display: block; background: #ffffff; }
+    .preview-card span { font-size: 10px; font-weight: 700; color: #1e293b; display: block; margin-top: 3px; }
+
+    /* Main Workspace */
+    #mainArea { flex: 1; display: flex; flex-direction: column; position: relative; min-width: 0; }
+    #topTabs {
+      display: flex; background: #0f172a; padding: 7px 14px; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .tab-group { display: flex; gap: 8px; align-items: center; }
+    .tab-btn {
+      width: auto; padding: 7px 15px; font-size: 12px; border-radius: 6px;
+      background: #1e293b; color: #cbd5e1; font-weight: 600;
+    }
+    .tab-btn.active { background: #2563eb; color: #ffffff; }
+    .top-meta { font-size: 11.5px; color: #94a3b8; font-weight: 600; }
+
+    #mapView, #plateView { flex: 1; position: relative; }
+    #plateView {
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; overflow: auto; background: #cbd5e1;
+    }
+    #leafletMap { width: 100%; height: 100%; }
+
+    /* Floating Map Legend Overlay (Tab 1) */
+    #floatingLegend {
+      position: absolute; bottom: 24px; right: 14px; z-index: 900; width: 265px;
+      background: rgba(255, 255, 255, 0.96); border: 1.5px solid #94a3b8;
+      border-radius: 8px; padding: 10px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+      display: none;
+    }
+    .grad-bar { height: 14px; border-radius: 3px; border: 1px solid #475569; margin: 5px 0; }
+    .tick-row { display: flex; justify-content: space-between; font-size: 10.5px; color: #334155; font-weight: 600; }
+    .legend-swatch-row { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: #1e293b; margin-top: 4px; }
+    .swatch-line { width: 26px; display: inline-block; }
+
+    canvas {
+      background: #ffffff; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24);
+      max-width: 100%; max-height: 92vh; width: auto; height: auto;
+    }
+
+    @page { size: landscape; margin: 6mm; }
+    @media print {
+      html, body { height: auto !important; overflow: visible !important; background: #ffffff !important; }
+      #sidebar, #topTabs, #mapView { display: none !important; }
+      #mainArea { display: block !important; width: 100% !important; }
+      #plateView { display: flex !important; padding: 0 !important; background: #ffffff !important; height: auto !important; }
+      canvas { box-shadow: none !important; width: 100% !important; height: auto !important; max-height: 96vh !important; object-fit: contain; }
+    }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <div class="brand-header">
+      <img class="brand-logo-img" src="/assets/terradrift-logo.jpg" alt="TerraDrift — Precision Terrain &amp; Relief Mapping" />
+    </div>
+
+    <!-- STEP 1: AREA OF INTEREST -->
+    <div class="box">
+      <span class="step-badge">Step 1 · Study Area (AOI)</span>
+
+      <div class="field">
+        <label>Study Region Quick Jump</label>
+        <select id="regionPreset">
+          <option value="custom_map">Current Map View</option>
+          <option value="13.00,80.20,13">Chennai Plain, India (13.00°N, 80.20°E)</option>
+          <option value="11.41,76.69,13">Nilgiri Hills, India (11.41°N, 76.69°E)</option>
+          <option value="30.32,78.03,13">Dehradun Foothills, India (30.32°N, 78.03°E)</option>
+          <option value="36.10,-112.11,13">Grand Canyon Rim, USA (36.10°N, 112.11°W)</option>
+          <option value="46.58,7.91,13">Lauterbrunnen Valley, Switzerland (46.58°N, 7.91°E)</option>
+          <option value="enter_coords">Enter Custom Coordinates...</option>
+        </select>
+      </div>
+
+      <div class="row field" id="customCoordRow" style="display:none;">
+        <input type="text" id="jumpCoords" placeholder="Lat, Lon (e.g. 11.41, 76.69)" />
+        <button id="jumpBtn" class="outline sm" type="button">Go</button>
+      </div>
+
+      <div class="grid-2 field">
+        <div>
+          <label>AOI Input Source</label>
+          <select id="aoiInputSource">
+            <option value="draw" selected>Draw on Map</option>
+            <option value="geojson">Upload GeoJSON (.geojson)</option>
+            <option value="kml">Upload KML / KMZ (.kml, .kmz)</option>
+            <option value="shp">Upload Shapefile (.zip, .shp)</option>
+            <option value="csv">Upload Coordinates (.csv)</option>
+          </select>
+        </div>
+        <div>
+          <label>Point / Line Buffer</label>
+          <select id="bufferPreset">
+            <option value="250">250 m (Site)</option>
+            <option value="500" selected>500 m (1m Grid)</option>
+            <option value="750">750 m (1m Grid)</option>
+            <option value="1000">1,000 m (Corridor)</option>
+            <option value="2000">2,000 m (Local)</option>
+            <option value="5000">5,000 m (Regional)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="uploadPanel" class="field" style="display:none; background:#fff; border:1px dashed #94a3b8; border-radius:6px; padding:7px;">
+        <div class="field" id="csvModeWrap" style="display:none;">
+          <label>CSV Geometry Type</label>
+          <select id="csvMode">
+            <option value="auto" selected>Auto (Polygon / Line / Point)</option>
+            <option value="polygon">Polygon Boundary</option>
+            <option value="line">Line Corridor</option>
+            <option value="point">Point(s)</option>
+          </select>
+        </div>
+        <label id="uploadLabel">Select AOI File (.geojson, .kml, .kmz, .csv, .zip, .shp)</label>
+        <input type="file" id="aoiFileUpload" accept=".geojson,.json,.kml,.kmz,.csv,.zip,.shp" style="font-size:11px; padding:3px;" />
+      </div>
+
+      <div class="row" style="justify-content:space-between; margin-top:4px;">
+        <div id="aoiSummary" style="font-size:11px; color:#0369a1; font-weight:600; flex:1;">
+          Draw a Polygon, Rectangle, Line, or Point on the map.
+        </div>
+        <button id="clearAoiBtn" class="outline sm" type="button" style="display:none;">Clear</button>
+      </div>
+    </div>
+
+    <!-- STEP 2: TERRAIN & CONTOUR ENGINE -->
+    <div class="box">
+      <span class="step-badge">Step 2 · Terrain &amp; Contour Options</span>
+
+      <div class="field">
+        <label>Elevation Dataset</label>
+        <select id="demSelect">
+          <option value="GEM-15 : Near-Global Terrain Elevation Models (15m) (Experimental)" selected>GEM-15 : Near-Global Terrain Elevation Models (15m) (Experimental)</option>
+          <option value="Copernicus DEM (GLO-30 2024_1 - 30m)">Copernicus DEM (GLO-30 2024_1 - 30m)</option>
+          <option value="ALOS DEM (AW3D30 v4.1 - 30m)">ALOS DEM (AW3D30 v4.1 - 30m)</option>
+          <option value="NASADEM (Global - 30m)">NASADEM (Global - 30m)</option>
+        </select>
+      </div>
+
+      <div class="grid-2 field">
+        <div>
+          <label>Target Grid Size</label>
+          <select id="gridSelect">
+            <option value="1" selected>1 m × 1 m (High Detail)</option>
+            <option value="auto">Auto (By AOI Area)</option>
+            <option value="2">2 m × 2 m</option>
+            <option value="5">5 m × 5 m</option>
+            <option value="10">10 m × 10 m</option>
+            <option value="30">30 m Native</option>
+          </select>
+        </div>
+        <div>
+          <label>Contour Interval</label>
+          <select id="intervalSelect">
+            <option value="Auto (Smart Terrain Interval)">Auto (Smart Interval)</option>
+            <option value="0.5 m (Coastal / Flat Terrain)">0.5 m (Micro-relief)</option>
+            <option value="1 m (Coastal / Micro-relief)">1 m (Fine)</option>
+            <option value="2 m (Gentle Terrain)">2 m (Gentle)</option>
+            <option value="5 m (Rolling Hills)">5 m (Hills)</option>
+            <option value="10 m (Moderate Relief)">10 m (Moderate)</option>
+            <option value="20 m (High Relief)">20 m (High Relief)</option>
+            <option value="50 m (Mountainous)">50 m (Mountainous)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2 field">
+        <div>
+          <label>Elevation Color Ramp</label>
+          <select id="elevThemeSelect">
+            <option value="warm_terrain" selected>Warm Terrain (Tan → Brown)</option>
+            <option value="hypsometric">Hypsometric (Blue → Brown)</option>
+            <option value="viridis">Viridis Scientific</option>
+            <option value="grayscale">Grayscale Relief</option>
+          </select>
+        </div>
+        <div>
+          <label>Slope Color Ramp</label>
+          <select id="slopeThemeSelect">
+            <option value="green_yellow_red" selected>Green → Yellow → Red</option>
+            <option value="natural">Natural Green → Crimson</option>
+            <option value="plasma">Plasma Scientific</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="runBtn" class="green" type="button">Generate</button>
+
+      <div id="pipelineBox">
+        <div class="pipe-step" id="st1">⏳ 1. Clipping elevation dataset to AOI...</div>
+        <div class="pipe-step" id="st2">⏳ 2. Resampling spatial grid...</div>
+        <div class="pipe-step" id="st3">⏳ 3. Computing slope &amp; contours...</div>
+        <div class="pipe-step" id="st4">⏳ 4. Preparing map layout &amp; legends...</div>
+      </div>
+    </div>
+
+    <!-- STEP 3: LAYOUT DESIGN & EXPORT -->
+    <div class="box" id="resultsBox" style="display:none;">
+      <span class="step-badge">Step 3 · Layout Design &amp; Export</span>
+
+      <div class="preview-grid">
+        <div class="preview-card active" id="cardSlope" title="Slope layer">
+          <img id="thumbSlope" alt="Slope" />
+          <span>Slope</span>
+        </div>
+        <div class="preview-card" id="cardElev" title="Elevation + Contours">
+          <img id="thumbElev" alt="Elevation & Contours" />
+          <span>Elevation + Contours</span>
+        </div>
+        <div class="preview-card" id="cardContours" title="Contours only">
+          <img id="thumbContours" alt="Contours Only" />
+          <span>Contours Only</span>
+        </div>
+      </div>
+
+      <div class="grid-2 field">
+        <div>
+          <label>Layout Design</label>
+          <select id="plateLayout">
+            <option value="dual" selected>Dual (Slope | Elevation)</option>
+            <option value="single_elev">Single: Elevation &amp; Contours</option>
+            <option value="single_slope">Single: Slope</option>
+            <option value="single_contours">Single: Contours Only</option>
+          </select>
+        </div>
+        <div>
+          <label>Map Background</label>
+          <select id="basemapStyle">
+            <option value="white" selected>Clean White</option>
+            <option value="satellite">Google Earth Satellite</option>
+            <option value="topo">Topography Map</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Map Title Preset</label>
+        <select id="titlePreset">
+          <option value="ref_default" selected>SLOPE  |  ELEVATION (Standard)</option>
+          <option value="terrain_relief">TERRAIN SLOPE  |  ELEVATION &amp; CONTOURS</option>
+          <option value="topo_analysis">TOPOGRAPHIC RELIEF &amp; SLOPE ANALYSIS</option>
+          <option value="site_grading">SITE GRADING &amp; CONTOUR SURVEY</option>
+          <option value="watershed_map">WATERSHED TERRAIN &amp; SLOPE MAP</option>
+          <option value="custom">Custom Title...</option>
+        </select>
+      </div>
+
+      <div id="customTitleFields" style="display:none; margin-bottom:7px; padding:7px; background:#fff; border:1px solid #e2e8f0; border-radius:6px;">
+        <div class="field"><label>Main Banner Title (Optional)</label><input type="text" id="mainBannerTitle" value="" placeholder="Optional top title across layout" /></div>
+        <div class="grid-2 field">
+          <div><label>Left Panel Title</label><input type="text" id="leftPanelTitle" value="SLOPE" /></div>
+          <div><label>Right Panel Title</label><input type="text" id="rightPanelTitle" value="ELEVATION" /></div>
+        </div>
+        <div class="field"><label>Organization (Optional)</label><input type="text" id="mapAuthor" value="TerraDrift" /></div>
+      </div>
+
+      <div class="grid-2 field">
+        <div>
+          <label>Contour Line Style</label>
+          <select id="contourStyle">
+            <option value="dashed" selected>Dashed Lines</option>
+            <option value="solid">Solid Thin Lines</option>
+            <option value="solid_index">Solid + Bold Index</option>
+            <option value="none">Hide Contours</option>
+          </select>
+        </div>
+        <div>
+          <label>Contour Labels</label>
+          <select id="labelMode">
+            <option value="aligned" selected>Aligned Along Lines</option>
+            <option value="horizontal">Horizontal</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2 field">
+        <div>
+          <label>Scale Bar Units</label>
+          <select id="scaleUnit">
+            <option value="meters" selected>Meters</option>
+            <option value="feet">Feet</option>
+            <option value="km">Kilometers</option>
+          </select>
+        </div>
+        <div>
+          <label>AOI Border / Grid</label>
+          <select id="frameStyle">
+            <option value="clean" selected>Clean Edges</option>
+            <option value="border">Black AOI Border</option>
+            <option value="grid">Outer Lat/Lon Grid</option>
+            <option value="border_grid">AOI Border + Outer Grid</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2 field">
+        <div>
+          <label>Interactive Map Layer (Tab 1)</label>
+          <select id="layerMode">
+            <option value="elev" selected>Elevation + Contours</option>
+            <option value="elevClean">Elevation Only</option>
+            <option value="slopeContours">Slope + Contours</option>
+            <option value="slope">Slope Only</option>
+            <option value="contoursOnly">Contours Over Basemap</option>
+          </select>
+        </div>
+        <div>
+          <label>Overlay Opacity (%)</label>
+          <div class="row" style="gap:5px;">
+            <input type="range" id="overlayOpacityRange" min="0" max="100" value="88" style="flex:1;" />
+            <input type="number" id="overlayOpacityNum" min="0" max="100" value="88" style="width:52px; padding:5px 4px; text-align:center;" />
+          </div>
+        </div>
+      </div>
+
+      <div class="row field" style="margin-top:8px;">
+        <select id="downloadFormat" style="width:110px; flex-shrink:0;">
+          <option value="png" selected>PNG</option>
+          <option value="jpg">JPG</option>
+        </select>
+        <button id="exportMapBtn" type="button">Download</button>
+        <button id="printPdfBtn" class="outline sm" type="button">PDF</button>
+      </div>
+
+      <div class="field" style="margin-top:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
+        <label>GIS &amp; Raw Data Export</label>
+        <div class="row">
+          <select id="rawExportSelect"></select>
+          <button id="rawDownloadBtn" class="outline sm" type="button">Download</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="statusMsg" style="font-size:11.5px; color:#b91c1c; font-weight:600;"></div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div id="mainArea">
+    <div id="topTabs">
+      <div class="tab-group">
+        <button class="tab-btn active" id="tabMapBtn" type="button">1. Interactive Map</button>
+        <button class="tab-btn" id="tabPlateBtn" type="button">2. Layout Design</button>
+      </div>
+      <div class="top-meta" id="topMetaInfo">Select or draw an AOI to begin</div>
+    </div>
+
+    <div id="mapView">
+      <div id="leafletMap"></div>
+      <div id="floatingLegend">
+        <div id="legTitle" style="font-size:12px; font-weight:700; color:#0f172a;">Elevation</div>
+        <div id="legRampWrap">
+          <div id="legBar" class="grad-bar"></div>
+          <div class="tick-row">
+            <span id="legMin">0 m</span>
+            <span id="legMax">50 m</span>
+          </div>
+        </div>
+        <div id="legContourSwatches" style="margin-top:5px;">
+          <div class="legend-swatch-row">
+            <span class="swatch-line" style="border-top:1.5px dashed #111;"></span>
+            <span id="legMinorTxt">Contours</span>
+          </div>
+        </div>
+        <div id="legContourInfo" style="font-size:10.5px; color:#1e293b; margin-top:6px; font-weight:600;"></div>
+        <div id="legMeta" style="font-size:10px; color:#475569; margin-top:4px;"></div>
+      </div>
+    </div>
+
+    <div id="plateView">
+      <canvas id="mapCanvas" width="2800" height="1960"></canvas>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <script>
+    const PLATE_W = 1400;
+    const PLATE_H = 980;
+    const PLATE_SCALE = 2;
+
+    const satellite = L.tileLayer(
+      '/api/tile/satellite/{z}/{x}/{y}.png',
+      { attribution: 'Satellite Imagery', maxZoom: 19 }
+    );
+    const topoMap = L.tileLayer(
+      '/api/tile/topo/{z}/{x}/{y}.png',
+      { attribution: 'Topography Map', maxZoom: 19 }
+    );
+    const streets = L.tileLayer(
+      'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { attribution: 'OpenStreetMap' }
+    );
+
+    const map = L.map('leafletMap', { center: [13.00, 80.20], zoom: 12, layers: [satellite] });
+    L.control.layers(
+      { 'Google Earth Satellite': satellite, 'Topography Map': topoMap, 'Street Map': streets },
+      null,
+      { position: 'topright' }
+    ).addTo(map);
+
+    const drawnItems = new L.FeatureGroup().addTo(map);
+    const bufferedAoiLayer = new L.FeatureGroup().addTo(map);
+    const contourLabelLayer = new L.LayerGroup().addTo(map);
+
+    const drawControl = new L.Control.Draw({
+      position: 'topleft',
+      draw: {
+        polygon: { allowIntersection: false, shapeOptions: { color: '#00E5FF', weight: 2.5 } },
+        rectangle: { shapeOptions: { color: '#00E5FF', weight: 2.5 } },
+        polyline: { shapeOptions: { color: '#facc15', weight: 3 } },
+        marker: true,
+        circle: false,
+        circlemarker: false
+      },
+      edit: { featureGroup: drawnItems, remove: true }
+    });
+    map.addControl(drawControl);
+
+    let lastDrawnLayer = null;
+    let activeGeometryForApi = null;
+    let activeBufferMeters = 500;
+    let state = null;
+    let elevImg = null;
+    let elevCleanImg = null;
+    let slopeImg = null;
+    let slopeContoursImg = null;
+    let contoursOnlyImg = null;
+    let aoiOutlineImg = null;
+    let activeImageOverlay = null;
+    const tileCache = new Map();
+
+    function destinationPoint(lat, lon, distanceM, bearingDeg) {
+      const R = 6371000;
+      const brng = (bearingDeg * Math.PI) / 180;
+      const lat1 = (lat * Math.PI) / 180;
+      const lon1 = (lon * Math.PI) / 180;
+      const lat2 = Math.asin(
+        Math.sin(lat1) * Math.cos(distanceM / R) +
+        Math.cos(lat1) * Math.sin(distanceM / R) * Math.cos(brng)
+      );
+      const lon2 = lon1 + Math.atan2(
+        Math.sin(brng) * Math.sin(distanceM / R) * Math.cos(lat1),
+        Math.cos(distanceM / R) - Math.sin(lat1) * Math.sin(lat2)
+      );
+      return [Number(((lon2 * 180) / Math.PI).toFixed(6)), Number(((lat2 * 180) / Math.PI).toFixed(6))];
+    }
+
+    function bufferPointToRing(lat, lon, radiusM) {
+      const ring = [];
+      for (let deg = 0; deg < 360; deg += 15) ring.push(destinationPoint(lat, lon, radiusM, deg));
+      ring.push(ring[0]);
+      return ring;
+    }
+
+    function bufferLinePreviewRings(latlngs, radiusM) {
+      const leftSide = [], rightSide = [];
+      for (let i = 0; i < latlngs.length; i++) {
+        const p = latlngs[i];
+        const prev = latlngs[Math.max(0, i - 1)];
+        const next = latlngs[Math.min(latlngs.length - 1, i + 1)];
+        const cosLat = Math.cos((p.lat * Math.PI) / 180);
+        const dx = (next.lng - prev.lng) * cosLat;
+        const dy = next.lat - prev.lat;
+        const heading = (Math.atan2(dx, dy) * 180) / Math.PI;
+        leftSide.push(destinationPoint(p.lat, p.lng, radiusM, heading - 90));
+        rightSide.unshift(destinationPoint(p.lat, p.lng, radiusM, heading + 90));
+      }
+      const ring = leftSide.concat(rightSide);
+      ring.push(ring[0]);
+      return ring;
+    }
+
+    function previewBufferIfPointOrLine(geom) {
+      bufferedAoiLayer.clearLayers();
+      const bufM = Number(document.getElementById('bufferPreset').value) || 500;
+      activeBufferMeters = bufM;
+      if (!geom) return;
+      if (geom.type === 'Point') {
+        const ring = bufferPointToRing(geom.coordinates[1], geom.coordinates[0], bufM);
+        L.polygon(ring.map((c) => [c[1], c[0]]), { color: '#00E5FF', weight: 2.5, fillOpacity: 0.12 }).addTo(bufferedAoiLayer);
+      } else if (geom.type === 'LineString') {
+        const latlngs = geom.coordinates.map((c) => ({ lat: c[1], lng: c[0] }));
+        const ring = bufferLinePreviewRings(latlngs, bufM);
+        L.polygon(ring.map((c) => [c[1], c[0]]), { color: '#00E5FF', weight: 2.5, fillOpacity: 0.12 }).addTo(bufferedAoiLayer);
+      }
+    }
+
+    function updateAoiFromLayer(layer) {
+      lastDrawnLayer = layer;
+      bufferedAoiLayer.clearLayers();
+      const bufM = Number(document.getElementById('bufferPreset').value) || 500;
+      activeBufferMeters = bufM;
+      let previewRing = null;
+      let label = '';
+
+      if (layer instanceof L.Marker) {
+        const ll = layer.getLatLng();
+        previewRing = bufferPointToRing(ll.lat, ll.lng, bufM);
+        activeGeometryForApi = { type: 'Point', coordinates: [Number(ll.lng.toFixed(6)), Number(ll.lat.toFixed(6))] };
+        label = `Point (${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}) + ${bufM}m buffer`;
+      } else if (layer instanceof L.Polygon) {
+        const latlngs = layer.getLatLngs()[0];
+        previewRing = latlngs.map((ll) => [Number(ll.lng.toFixed(6)), Number(ll.lat.toFixed(6))]);
+        previewRing.push(previewRing[0]);
+        activeGeometryForApi = { type: 'Polygon', coordinates: [previewRing] };
+        label = `Polygon AOI (${previewRing.length - 1} vertices)`;
+      } else if (layer instanceof L.Polyline) {
+        const latlngs = layer.getLatLngs();
+        previewRing = bufferLinePreviewRings(latlngs, bufM);
+        const coords = latlngs.map((ll) => [Number(ll.lng.toFixed(6)), Number(ll.lat.toFixed(6))]);
+        activeGeometryForApi = { type: 'LineString', coordinates: coords };
+        label = `Line Corridor (${bufM}m buffer)`;
+      }
+
+      if (previewRing) {
+        const leafletLatLngs = previewRing.map((c) => [c[1], c[0]]);
+        L.polygon(leafletLatLngs, { color: '#00E5FF', weight: 2.5, fillOpacity: 0.12 }).addTo(bufferedAoiLayer);
+        document.getElementById('aoiSummary').textContent = 'AOI Ready: ' + label;
+        document.getElementById('clearAoiBtn').style.display = 'inline-block';
+      }
+    }
+
+    map.on(L.Draw.Event.CREATED, (e) => {
+      drawnItems.clearLayers();
+      drawnItems.addLayer(e.layer);
+      updateAoiFromLayer(e.layer);
+    });
+    map.on(L.Draw.Event.EDITED, (e) => e.layers.eachLayer((lyr) => updateAoiFromLayer(lyr)));
+    map.on(L.Draw.Event.DELETED, clearAoiState);
+
+    function clearAoiState() {
+      drawnItems.clearLayers();
+      bufferedAoiLayer.clearLayers();
+      lastDrawnLayer = null;
+      activeGeometryForApi = null;
+      document.getElementById('aoiSummary').textContent = 'Draw a Polygon, Rectangle, Line, or Point on the map.';
+      document.getElementById('clearAoiBtn').style.display = 'none';
+    }
+
+    document.getElementById('clearAoiBtn').addEventListener('click', clearAoiState);
+
+    document.getElementById('bufferPreset').addEventListener('change', () => {
+      if (lastDrawnLayer && (lastDrawnLayer instanceof L.Marker || (lastDrawnLayer instanceof L.Polyline && !(lastDrawnLayer instanceof L.Polygon)))) {
+        updateAoiFromLayer(lastDrawnLayer);
+      } else if (activeGeometryForApi) {
+        previewBufferIfPointOrLine(activeGeometryForApi);
+      }
+    });
+
+    document.getElementById('regionPreset').addEventListener('change', (e) => {
+      const val = e.target.value;
+      const customRow = document.getElementById('customCoordRow');
+      if (val === 'enter_coords') {
+        customRow.style.display = 'flex';
+        return;
+      }
+      customRow.style.display = 'none';
+      if (val === 'custom_map') return;
+      const [lat, lon, zoom] = val.split(',').map(Number);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        map.setView([lat, lon], zoom || 13);
+      }
+    });
+
+    document.getElementById('jumpBtn').addEventListener('click', () => {
+      const raw = document.getElementById('jumpCoords').value.trim();
+      const parts = raw.split(/[,\s]+/).map(Number);
+      if (parts.length >= 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+        map.setView([parts[0], parts[1]], 14);
+      } else {
+        document.getElementById('statusMsg').textContent = 'Enter coordinates as: latitude, longitude (e.g. 11.41, 76.69)';
+      }
+    });
+
+    document.getElementById('aoiInputSource').addEventListener('change', (e) => {
+      const src = e.target.value;
+      const panel = document.getElementById('uploadPanel');
+      const csvWrap = document.getElementById('csvModeWrap');
+      const lbl = document.getElementById('uploadLabel');
+      const inp = document.getElementById('aoiFileUpload');
+      panel.style.display = src === 'draw' ? 'none' : 'block';
+      csvWrap.style.display = src === 'csv' ? 'block' : 'none';
+      const acceptMap = {
+        geojson: ['.geojson,.json', 'Select GeoJSON File (.geojson, .json)'],
+        kml: ['.kml,.kmz', 'Select KML / KMZ File (.kml, .kmz)'],
+        shp: ['.zip,.shp', 'Select Shapefile (.zip archive or .shp)'],
+        csv: ['.csv', 'Select Coordinates CSV File (.csv)']
+      };
+      if (acceptMap[src]) {
+        inp.accept = acceptMap[src][0];
+        lbl.textContent = acceptMap[src][1];
+      }
+    });
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    }
+
+    document.getElementById('aoiFileUpload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      document.getElementById('statusMsg').textContent = '';
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const contentBase64 = arrayBufferToBase64(ev.target.result);
+          const res = await fetch('/api/parse-aoi', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              filename: file.name,
+              contentBase64,
+              csvMode: document.getElementById('csvMode').value
+            })
+          });
+          const json = await res.json();
+          if (!json.ok) throw new Error(json.error || 'Could not parse uploaded file');
+
+          drawnItems.clearLayers();
+          bufferedAoiLayer.clearLayers();
+          lastDrawnLayer = null;
+          activeGeometryForApi = json.geometry;
+
+          const gjLayer = L.geoJSON(json.geometry, { style: { color: '#00E5FF', weight: 2.5 } }).addTo(drawnItems);
+          previewBufferIfPointOrLine(json.geometry);
+          const fitTarget = bufferedAoiLayer.getLayers().length ? bufferedAoiLayer : gjLayer;
+          if (fitTarget.getBounds().isValid()) map.fitBounds(fitTarget.getBounds());
+
+          document.getElementById('aoiSummary').textContent = `AOI Ready: ${json.summary}`;
+          document.getElementById('clearAoiBtn').style.display = 'inline-block';
+        } catch (err) {
+          activeGeometryForApi = null;
+          document.getElementById('aoiSummary').textContent = 'Upload Error: ' + err.message;
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    document.getElementById('titlePreset').addEventListener('change', (e) => {
+      const val = e.target.value;
+      const customBox = document.getElementById('customTitleFields');
+      customBox.style.display = val === 'custom' ? 'block' : 'none';
+      if (val === 'ref_default') {
+        document.getElementById('mainBannerTitle').value = '';
+        document.getElementById('leftPanelTitle').value = 'SLOPE';
+        document.getElementById('rightPanelTitle').value = 'ELEVATION';
+      } else if (val === 'terrain_relief') {
+        document.getElementById('mainBannerTitle').value = '';
+        document.getElementById('leftPanelTitle').value = 'TERRAIN SLOPE';
+        document.getElementById('rightPanelTitle').value = 'ELEVATION & CONTOURS';
+      } else if (val === 'topo_analysis') {
+        document.getElementById('mainBannerTitle').value = 'TOPOGRAPHIC RELIEF & SLOPE ANALYSIS';
+        document.getElementById('leftPanelTitle').value = 'SLOPE';
+        document.getElementById('rightPanelTitle').value = 'ELEVATION';
+      } else if (val === 'site_grading') {
+        document.getElementById('mainBannerTitle').value = 'SITE GRADING & CONTOUR SURVEY';
+        document.getElementById('leftPanelTitle').value = 'SLOPE';
+        document.getElementById('rightPanelTitle').value = 'ELEVATION';
+      } else if (val === 'watershed_map') {
+        document.getElementById('mainBannerTitle').value = 'WATERSHED TERRAIN & SLOPE MAP';
+        document.getElementById('leftPanelTitle').value = 'SLOPE';
+        document.getElementById('rightPanelTitle').value = 'ELEVATION';
+      }
+      renderPlate();
+    });
+
+    document.getElementById('basemapStyle').addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val === 'satellite') {
+        map.removeLayer(topoMap); map.removeLayer(streets);
+        if (!map.hasLayer(satellite)) map.addLayer(satellite);
+      } else if (val === 'topo') {
+        map.removeLayer(satellite); map.removeLayer(streets);
+        if (!map.hasLayer(topoMap)) map.addLayer(topoMap);
+      }
+      renderPlate();
+    });
+
+    // RUN WORKFLOW
+    document.getElementById('runBtn').addEventListener('click', async () => {
+      if (!activeGeometryForApi) {
+        alert('Draw or upload an Area of Interest (AOI) first!');
+        return;
+      }
+
+      const runBtn = document.getElementById('runBtn');
+      const pipeBox = document.getElementById('pipelineBox');
+      const statusMsg = document.getElementById('statusMsg');
+      statusMsg.textContent = '';
+      runBtn.disabled = true;
+      runBtn.textContent = 'Generating...';
+      pipeBox.style.display = 'block';
+
+      document.getElementById('st1').textContent = '⏳ 1. Clipping elevation dataset to AOI...';
+      document.getElementById('st2').textContent = '⏳ 2. Resampling spatial grid...';
+      document.getElementById('st3').textContent = '⏳ 3. Computing slope & contours...';
+      document.getElementById('st4').textContent = '⏳ 4. Preparing map layout & legends...';
+
+      const t1 = setTimeout(() => { document.getElementById('st1').textContent = '✔ 1. Elevation clipped to AOI'; }, 1000);
+      const t2 = setTimeout(() => { document.getElementById('st2').textContent = '⏳ 2. Generating slope & contours...'; }, 2200);
+
+      try {
+        const res = await fetch('/api/process', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            geometry: activeGeometryForApi,
+            bufferMeters: activeBufferMeters,
+            demChoice: document.getElementById('demSelect').value,
+            gridChoice: document.getElementById('gridSelect').value,
+            intervalChoice: document.getElementById('intervalSelect').value,
+            elevTheme: document.getElementById('elevThemeSelect').value,
+            slopeTheme: document.getElementById('slopeThemeSelect').value
+          })
+        });
+        const text = await res.text();
+        let json;
+        try {
+          json = JSON.parse(text);
+        } catch (_) {
+          throw new Error(`Server returned HTTP ${res.status}: ${text.slice(0, 180) || 'empty response'}`);
+        }
+        clearTimeout(t1);
+        clearTimeout(t2);
+
+        if (!json.ok) throw new Error(json.error || 'Processing failed');
+
+        state = json.data;
+        const gridTxt = `${state.analysisGridM}m × ${state.analysisGridM}m`;
+        document.getElementById('st1').textContent = `✔ 1. Clipped to AOI (${state.areaSqKm} sq.km)`;
+        document.getElementById('st2').textContent = `✔ 2. Spatial grid: ${gridTxt}`;
+        document.getElementById('st3').textContent = `✔ 3. Slope & ${state.contourCount} contours (${state.interval}m interval)`;
+        document.getElementById('st4').textContent = '✔ 4. Ready in Interactive Map & Layout Design!';
+
+        document.getElementById('resultsBox').style.display = 'block';
+        document.getElementById('thumbSlope').src = state.slopeUrl;
+        document.getElementById('thumbElev').src = state.elevUrl;
+        document.getElementById('thumbContours').src = state.contoursOnlyUrl;
+        document.getElementById('topMetaInfo').textContent = `${state.areaSqKm} sq.km · ${gridTxt} · Slope ${state.sMin}°–${state.sMax}° · Elevation ${state.zMin}–${state.zMax} m`;
+
+        const [xmin, ymin, xmax, ymax] = state.bbox;
+        map.fitBounds([[ymin, xmin], [ymax, xmax]]);
+
+        [elevImg, elevCleanImg, slopeImg, slopeContoursImg, contoursOnlyImg, aoiOutlineImg] = await Promise.all([
+          loadCorsImage(state.elevUrl),
+          loadCorsImage(state.elevCleanUrl),
+          loadCorsImage(state.slopeUrl),
+          loadCorsImage(state.slopeContoursUrl),
+          loadCorsImage(state.contoursOnlyUrl),
+          loadCorsImage(state.aoiOutlineUrl)
+        ]);
+
+        if (!elevCleanImg || !slopeImg) {
+          statusMsg.textContent = 'Warning: One or more map layers could not be loaded for export.';
+        } else if (state.contourCount === 0) {
+          statusMsg.textContent = 'Note: Terrain relief was too gentle or small for contour lines >= 50 m; try a smaller contour interval.';
+        }
+
+        updateInteractiveOverlay();
+        populateDownloads();
+        renderPlate();
+      } catch (err) {
+        clearTimeout(t1);
+        clearTimeout(t2);
+        statusMsg.textContent = 'Error: ' + err.message;
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = 'Generate';
+      }
+    });
+
+    document.getElementById('cardSlope').addEventListener('click', () => {
+      document.getElementById('layerMode').value = 'slope';
+      updateInteractiveOverlay();
+    });
+    document.getElementById('cardElev').addEventListener('click', () => {
+      document.getElementById('layerMode').value = 'elev';
+      updateInteractiveOverlay();
+    });
+    document.getElementById('cardContours').addEventListener('click', () => {
+      document.getElementById('layerMode').value = 'contoursOnly';
+      updateInteractiveOverlay();
+    });
+
+    function updateInteractiveOverlay() {
+      if (!state) return;
+      const mode = document.getElementById('layerMode').value;
+      document.getElementById('cardElev').classList.toggle('active', mode === 'elev' || mode === 'elevClean');
+      document.getElementById('cardSlope').classList.toggle('active', mode === 'slope' || mode === 'slopeContours');
+      document.getElementById('cardContours').classList.toggle('active', mode === 'contoursOnly');
+
+      const urlMap = {
+        elev: state.elevUrl,
+        elevClean: state.elevCleanUrl,
+        slope: state.slopeUrl,
+        slopeContours: state.slopeContoursUrl,
+        contoursOnly: state.contoursOnlyUrl
+      };
+      const imgUrl = urlMap[mode] || state.elevUrl;
+      const opacityPct = Math.max(0, Math.min(100, Number(document.getElementById('overlayOpacityNum').value)));
+      const opacity = Number.isFinite(opacityPct) ? opacityPct / 100 : 0.88;
+
+      const [xmin, ymin, xmax, ymax] = state.bbox;
+      const imageBounds = [[ymin, xmin], [ymax, xmax]];
+      if (activeImageOverlay) map.removeLayer(activeImageOverlay);
+      if (imgUrl) activeImageOverlay = L.imageOverlay(imgUrl, imageBounds, { opacity }).addTo(map);
+
+      const hasContours = (mode === 'elev' || mode === 'slopeContours' || mode === 'contoursOnly');
+      const showLbl = document.getElementById('labelMode').value !== 'off';
+      contourLabelLayer.clearLayers();
+      if (hasContours && showLbl && state.contourLabels) {
+        state.contourLabels.forEach((pt) => {
+          const icon = L.divIcon({
+            className: 'contour-lbl',
+            html: `<span style="background:rgba(255,255,255,0.88);padding:0 3px;border-radius:2px;font-size:10px;font-weight:700;color:#000;border:0.5px solid #64748b;white-space:nowrap;">${pt.elev}</span>`
+          });
+          L.marker([pt.lat, pt.lon], { icon, interactive: false }).addTo(contourLabelLayer);
+        });
+      }
+
+      const leg = document.getElementById('floatingLegend');
+      leg.style.display = 'block';
+      const isSlope = (mode === 'slope' || mode === 'slopeContours');
+      const isContoursOnly = (mode === 'contoursOnly');
+      document.getElementById('legRampWrap').style.display = isContoursOnly ? 'none' : 'block';
+      document.getElementById('legContourSwatches').style.display = hasContours ? 'block' : 'none';
+
+      if (isContoursOnly) {
+        document.getElementById('legTitle').textContent = `Contours (${state.analysisGridM}m Grid)`;
+      } else {
+        const palette = isSlope ? state.slopePalette : state.elevPalette;
+        const useKmElev = !isSlope && state.zMax >= 5000;
+        const minV = isSlope ? state.sMin : (useKmElev ? (state.zMin / 1000).toFixed(2) : state.zMin);
+        const maxV = isSlope ? state.sMax : (useKmElev ? (state.zMax / 1000).toFixed(2) : state.zMax);
+        const unit = isSlope ? '°' : (useKmElev ? 'km' : 'm');
+        document.getElementById('legTitle').textContent = isSlope
+          ? 'Slope (Degrees)'
+          : (useKmElev ? 'Elevation (Kilometers)' : 'Elevation (Meters)');
+        document.getElementById('legBar').style.background = `linear-gradient(to right, ${palette.join(',')})`;
+        document.getElementById('legMin').textContent = `Low: ${minV} ${unit}`;
+        document.getElementById('legMax').textContent = `High: ${maxV} ${unit}`;
+      }
+      document.getElementById('legMinorTxt').textContent = `Contours (${state.interval} m)`;
+      document.getElementById('legContourInfo').textContent = `${state.contourCount} Contours · ${state.analysisGridM}m × ${state.analysisGridM}m Grid`;
+      document.getElementById('legMeta').textContent = `Area: ${state.areaSqKm} sq.km`;
+    }
+
+    function populateDownloads() {
+      const sel = document.getElementById('rawExportSelect');
+      sel.innerHTML = '';
+      if (!state || !state.downloads) return;
+      const d = state.downloads;
+      const g = state.exportGridM || state.analysisGridM || 1;
+      const items = [
+        [`Elevation DEM (${g}m GeoTIFF)`, d.demTiff],
+        [`Slope Raster (${g}m GeoTIFF)`, d.slopeTiff],
+        ['Contours Vector (Shapefile .ZIP)', d.contoursShp],
+        ['Contours Vector (GeoJSON)', d.contoursGeojson],
+        ['Contours Vector (KML)', d.contoursKml],
+        ['Contour Table (CSV)', d.contoursCsv],
+        ['AOI Boundary (GeoJSON)', d.aoiGeojson],
+        ['Elevation + Contours (.PNG)', d.elevPng],
+        ['Slope Map (.PNG)', d.slopePng],
+        ['Contours Only (.PNG)', d.contoursOnlyPng]
+      ];
+      items.forEach(([label, url]) => {
+        if (url) {
+          const opt = document.createElement('option');
+          opt.value = url;
+          opt.textContent = label;
+          sel.appendChild(opt);
+        }
+      });
+    }
+
+    document.getElementById('rawDownloadBtn').addEventListener('click', () => {
+      const url = document.getElementById('rawExportSelect').value;
+      if (url) window.open(url, '_blank');
+    });
+
+    // LAYOUT DESIGN CANVAS ENGINE
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function loadCorsImage(url) {
+      return new Promise((resolve) => {
+        if (!url) return resolve(null);
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = url;
+      });
+    }
+
+    function latToMercY(latDeg) {
+      const clamped = Math.max(-85, Math.min(85, latDeg));
+      const rad = (clamped * Math.PI) / 180;
+      return Math.log(Math.tan(Math.PI / 4 + rad / 2));
+    }
+
+    function lonToTileX(lon, z) {
+      return ((lon + 180) / 360) * (1 << z);
+    }
+
+    function latToTileY(lat, z) {
+      return ((Math.PI - latToMercY(lat)) / (2 * Math.PI)) * (1 << z);
+    }
+
+    function chooseBasemapZoom(bbox, targetPxW) {
+      for (let z = 8; z <= 17; z++) {
+        const spanTiles = lonToTileX(bbox[2], z) - lonToTileX(bbox[0], z);
+        if (spanTiles * 256 >= targetPxW * 0.95) return z;
+      }
+      return 16;
+    }
+
+    function drawBasemapTilesOnPanel(style, bbox, ox, oy, dw, dh) {
+      if (style !== 'satellite' && style !== 'topo') return;
+      const z = chooseBasemapZoom(bbox, dw);
+      const n = 1 << z;
+      const fxMin = lonToTileX(bbox[0], z);
+      const fxMax = lonToTileX(bbox[2], z);
+      const fyMin = latToTileY(bbox[3], z);
+      const fyMax = latToTileY(bbox[1], z);
+
+      const txStart = Math.max(0, Math.floor(fxMin));
+      const txEnd = Math.min(n - 1, Math.floor(fxMax));
+      const tyStart = Math.max(0, Math.floor(fyMin));
+      const tyEnd = Math.min(n - 1, Math.floor(fyMax));
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, oy, dw, dh);
+      ctx.clip();
+
+      for (let tx = txStart; tx <= txEnd; tx++) {
+        for (let ty = tyStart; ty <= tyEnd; ty++) {
+          const url = `/api/tile/${style}/${z}/${tx}/${ty}.png`;
+          const entry = tileCache.get(url);
+          if (entry && entry.img) {
+            const px0 = ox + ((tx - fxMin) / (fxMax - fxMin)) * dw;
+            const px1 = ox + ((tx + 1 - fxMin) / (fxMax - fxMin)) * dw;
+            const py0 = oy + ((ty - fyMin) / (fyMax - fyMin)) * dh;
+            const py1 = oy + ((ty + 1 - fyMin) / (fyMax - fyMin)) * dh;
+            ctx.drawImage(entry.img, px0, py0, px1 - px0 + 0.6, py1 - py0 + 0.6);
+          } else if (!entry) {
+            const record = { loading: true, img: null };
+            tileCache.set(url, record);
+            const tImg = new Image();
+            tImg.onload = () => {
+              record.loading = false;
+              record.img = tImg;
+              renderPlate();
+            };
+            tImg.onerror = () => { record.loading = false; };
+            tImg.src = url;
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function projectLonLatToCanvas(lon, lat, bbox, ox, oy, dw, dh) {
+      const [xmin, ymin, xmax, ymax] = bbox;
+      const mercMin = latToMercY(ymin);
+      const mercMax = latToMercY(ymax);
+      const mercLat = latToMercY(lat);
+      const px = ox + ((lon - xmin) / (xmax - xmin)) * dw;
+      const py = oy + ((mercMax - mercLat) / (mercMax - mercMin)) * dh;
+      return [px, py];
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function drawCompactNorthArrow(cx, cy) {
+      ctx.save();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 11.5px Segoe UI, Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('N', cx, cy - 13);
+
+      // Compact split pointer (~22px tall)
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 11);
+      ctx.lineTo(cx - 6.5, cy + 11);
+      ctx.lineTo(cx, cy + 6.5);
+      ctx.closePath();
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 11);
+      ctx.lineTo(cx + 6.5, cy + 11);
+      ctx.lineTo(cx, cy + 6.5);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawReferenceScaleBar(rightX, bottomY, bbox, drawW, unitMode) {
+      const midLat = (bbox[1] + bbox[3]) / 2;
+      const totalM = haversineMeters(midLat, bbox[0], midLat, bbox[2]);
+      let unitFactor = 1, unitLabel = 'Meters', candidates = [40, 80, 100, 200, 400, 800, 1000, 2000, 4000, 10000, 20000];
+      if (unitMode === 'feet') {
+        unitFactor = 3.28084;
+        unitLabel = 'Feet';
+        candidates = [100, 200, 400, 800, 1000, 2000, 4000, 10000, 20000, 40000];
+      } else if (unitMode === 'km') {
+        unitFactor = 0.001;
+        unitLabel = 'Kilometers';
+        candidates = [0.2, 0.4, 1, 2, 4, 8, 10, 20, 40];
+      }
+
+      const totalUnits = totalM * unitFactor;
+      let targetUnits = candidates[0];
+      candidates.forEach((c) => { if (c <= totalUnits * 0.34) targetUnits = c; });
+
+      const barW = Math.max(115, Math.min(200, (targetUnits / totalUnits) * drawW));
+      const sx = rightX - barW;
+      const sy = bottomY - 22;
+      const barH = 6.5;
+
+      ctx.save();
+      const segs = [
+        [0, 0.25, '#0f172a'],
+        [0.25, 0.25, '#ffffff'],
+        [0.50, 0.50, '#0f172a']
+      ];
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.1;
+      segs.forEach(([f0, fw, fill]) => {
+        ctx.fillStyle = fill;
+        ctx.fillRect(sx + f0 * barW, sy, fw * barW, barH);
+        ctx.strokeRect(sx + f0 * barW, sy, fw * barW, barH);
+      });
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '10.5px Segoe UI, Arial';
+      ctx.textBaseline = 'bottom';
+      ctx.textAlign = 'center';
+      const fmt = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+      ctx.fillText('0', sx, sy - 4);
+      ctx.fillText(fmt(targetUnits * 0.25), sx + barW * 0.25, sy - 4);
+      ctx.fillText(fmt(targetUnits * 0.5), sx + barW * 0.5, sy - 4);
+      ctx.fillText(fmt(targetUnits), sx + barW, sy - 4);
+
+      ctx.textBaseline = 'top';
+      ctx.font = 'bold 10.5px Segoe UI, Arial';
+      ctx.fillText(unitLabel, sx + barW / 2, sy + barH + 5);
+      ctx.restore();
+    }
+
+    function drawReferenceVerticalLegend(x, bottomY, options) {
+      const { title, heading, unitSuffix, palette, minVal, maxVal, showContourSwatch, contourStyle } = options;
+      ctx.save();
+      const barW = 22;
+      const barH = 54;
+      const barTop = bottomY - barH;
+
+      let curY = barTop - 9;
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.font = 'bold 12.5px Segoe UI, Arial';
+      ctx.fillText(heading, x, curY);
+      curY -= 17;
+
+      if (showContourSwatch && contourStyle !== 'none') {
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = contourStyle === 'solid_index' ? 1.8 : 1.2;
+        if (contourStyle === 'dashed') ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x, curY - 4);
+        ctx.lineTo(x + 32, curY - 4);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '11.5px Segoe UI, Arial';
+        ctx.fillText('Contours', x + 40, curY + 1);
+        curY -= 19;
+      }
+
+      ctx.font = 'bold 14px Segoe UI, Arial';
+      ctx.fillText(title, x, curY);
+
+      const grad = ctx.createLinearGradient(0, barTop, 0, barTop + barH);
+      const rev = [...palette].reverse();
+      rev.forEach((hex, i) => grad.addColorStop(i / (rev.length - 1), hex));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, barTop, barW, barH);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(x, barTop, barW, barH);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '11.5px Segoe UI, Arial';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`High : ${maxVal} ${unitSuffix}`, x + barW + 8, barTop - 1);
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(`Low : ${minVal} ${unitSuffix}`, x + barW + 8, barTop + barH + 2);
+      ctx.restore();
+    }
+
+    function drawVectorContoursOnPanel(ox, oy, dw, dh, contourStyle, labelMode) {
+      if (!state || !state.contourVectors || contourStyle === 'none') return;
+      const bbox = state.bbox;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, oy, dw, dh);
+      ctx.clip();
+
+      state.contourVectors.forEach((vec) => {
+        const pts = vec.pts;
+        if (!pts || pts.length < 2) return;
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+          const [px, py] = projectLonLatToCanvas(p[0], p[1], bbox, ox, oy, dw, dh);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        if (contourStyle === 'dashed') {
+          ctx.setLineDash([4, 2.5]);
+          ctx.lineWidth = vec.isIndex ? 1.4 : 0.95;
+          ctx.strokeStyle = '#1e293b';
+        } else if (contourStyle === 'solid_index') {
+          ctx.setLineDash([]);
+          ctx.lineWidth = vec.isIndex ? 1.9 : 0.9;
+          ctx.strokeStyle = vec.isIndex ? '#000000' : '#334155';
+        } else {
+          ctx.setLineDash([]);
+          ctx.lineWidth = 1.05;
+          ctx.strokeStyle = '#1e293b';
+        }
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      if (labelMode !== 'off') {
+        const placed = [];
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        state.contourVectors.forEach((vec) => {
+          const pts = vec.pts;
+          if (!pts || pts.length < 2) return;
+          const midIdx = Math.floor(pts.length / 2);
+          const pA = pts[Math.max(0, midIdx - 1)];
+          const pB = pts[Math.min(pts.length - 1, midIdx + 1)];
+          const [ax, ay] = projectLonLatToCanvas(pA[0], pA[1], bbox, ox, oy, dw, dh);
+          const [bx, by] = projectLonLatToCanvas(pB[0], pB[1], bbox, ox, oy, dw, dh);
+          const [mx, my] = projectLonLatToCanvas(pts[midIdx][0], pts[midIdx][1], bbox, ox, oy, dw, dh);
+
+          if (mx < ox + 22 || mx > ox + dw - 22 || my < oy + 16 || my > oy + dh - 16) return;
+          if (placed.some((q) => Math.hypot(q[0] - mx, q[1] - my) < 38)) return;
+          placed.push([mx, my]);
+
+          let angle = Math.atan2(by - ay, bx - ax);
+          if (angle > Math.PI / 2) angle -= Math.PI;
+          if (angle < -Math.PI / 2) angle += Math.PI;
+
+          ctx.save();
+          ctx.translate(mx, my);
+          if (labelMode === 'aligned') ctx.rotate(angle);
+          ctx.font = vec.isIndex ? 'bold 11px Segoe UI, Arial' : 'bold 10px Segoe UI, Arial';
+          const txt = String(vec.elev);
+          ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+          ctx.lineWidth = 3;
+          ctx.strokeText(txt, 0, 0);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillText(txt, 0, 0);
+          ctx.restore();
+        });
+      }
+      ctx.restore();
+    }
+
+    // Outer Coordinate Grid: ALL Lat & Lon labels strictly OUTSIDE the map box (ox, oy, dw, dh)
+    function drawOuterPanelGrid(ox, oy, dw, dh, bbox) {
+      const [xmin, ymin, xmax, ymax] = bbox;
+      ctx.save();
+
+      // Subtle interior grid lines
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+      ctx.lineWidth = 0.75;
+      for (let i = 1; i <= 3; i++) {
+        const frac = i / 4;
+        const gx = ox + frac * dw;
+        const gy = oy + frac * dh;
+        ctx.beginPath(); ctx.moveTo(gx, oy); ctx.lineTo(gx, oy + dh); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ox, gy); ctx.lineTo(ox + dw, gy); ctx.stroke();
+      }
+
+      // Neat map frame around extent so outer ticks sit cleanly outside
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(ox, oy, dw, dh);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = '9.5px Segoe UI, Arial';
+      for (let i = 1; i <= 3; i++) {
+        const frac = i / 4;
+        const gx = ox + frac * dw;
+        const gy = oy + frac * dh;
+        const lonVal = (xmin + frac * (xmax - xmin)).toFixed(4);
+        const latVal = (ymax - frac * (ymax - ymin)).toFixed(4);
+
+        // Short tick marks outside border
+        ctx.beginPath();
+        ctx.moveTo(gx, oy); ctx.lineTo(gx, oy - 4);
+        ctx.moveTo(gx, oy + dh); ctx.lineTo(gx, oy + dh + 4);
+        ctx.moveTo(ox, gy); ctx.lineTo(ox - 4, gy);
+        ctx.moveTo(ox + dw, gy); ctx.lineTo(ox + dw + 4, gy);
+        ctx.stroke();
+
+        // Longitude labels strictly ABOVE and BELOW map box
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`${lonVal}°E`, gx, oy - 6);
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${lonVal}°E`, gx, oy + dh + 6);
+
+        // Latitude labels rotated vertically strictly LEFT and RIGHT of map box
+        ctx.save();
+        ctx.translate(ox - 7, gy);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`${latVal}°N`, 0, 0);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(ox + dw + 7, gy);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${latVal}°N`, 0, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawMapPanel(box, cfg) {
+      const { x, y, w, h } = box;
+      const { title, rasterImg, showContours, contourStyle, labelMode, legendOpts, scaleUnit, frameStyle, basemapStyle, overlayOpacity } = cfg;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(x, y, w, h);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px Segoe UI, Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(title, x + w / 2, y + 15);
+
+      // North Arrow placed cleanly in top-right corner of the panel, away from title and scale bar
+      drawCompactNorthArrow(x + w - 28, y + 31);
+
+      // Ample outer margin when outer coordinate grid is enabled so Lat/Lon labels never touch AOI or legends
+      const hasOuterGrid = (frameStyle === 'grid' || frameStyle === 'border_grid');
+      const padX = hasOuterGrid ? 48 : 26;
+      const mapTop = y + (hasOuterGrid ? 72 : 58);
+      const mapBottom = y + h - (hasOuterGrid ? 152 : 138);
+      const availW = w - padX * 2;
+      const availH = mapBottom - mapTop;
+
+      let drawW = availW, drawH = availH, ox = x + padX, oy = mapTop;
+      if (rasterImg) {
+        const imgRatio = rasterImg.width / rasterImg.height;
+        const boxRatio = availW / availH;
+        if (imgRatio > boxRatio) {
+          drawH = availW / imgRatio;
+          oy = mapTop + (availH - drawH) / 2;
+        } else {
+          drawW = availH * imgRatio;
+          ox = x + padX + (availW - drawW) / 2;
+        }
+
+        if (basemapStyle === 'satellite' || basemapStyle === 'topo') {
+          drawBasemapTilesOnPanel(basemapStyle, state.bbox, ox, oy, drawW, drawH);
+        }
+
+        ctx.save();
+        ctx.globalAlpha = basemapStyle === 'white' ? 1.0 : overlayOpacity;
+        ctx.drawImage(rasterImg, ox, oy, drawW, drawH);
+        ctx.restore();
+
+        if (showContours) {
+          drawVectorContoursOnPanel(ox, oy, drawW, drawH, contourStyle, labelMode);
+        }
+        if ((frameStyle === 'border' || frameStyle === 'border_grid') && aoiOutlineImg) {
+          ctx.drawImage(aoiOutlineImg, ox, oy, drawW, drawH);
+        }
+        if (hasOuterGrid) {
+          drawOuterPanelGrid(ox, oy, drawW, drawH, state.bbox);
+        }
+      }
+
+      // Legend (bottom-left) & Scale Bar (bottom-right)
+      const footerBottom = y + h - 20;
+      drawReferenceVerticalLegend(x + 20, footerBottom, legendOpts);
+      drawReferenceScaleBar(x + w - 20, footerBottom, state.bbox, drawW, scaleUnit);
+    }
+
+    function renderPlate() {
+      ctx.setTransform(PLATE_SCALE, 0, 0, PLATE_SCALE, 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, PLATE_W, PLATE_H);
+
+      if (!state) {
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(20, 20, PLATE_W - 40, PLATE_H - 40);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#64748b';
+        ctx.font = '16px Segoe UI, Arial';
+        ctx.fillText('Draw or upload an AOI on Tab 1 and click "Generate" to build your Layout Design.', PLATE_W / 2, PLATE_H / 2);
+        return;
+      }
+
+      const layout = document.getElementById('plateLayout').value;
+      const basemapStyle = document.getElementById('basemapStyle').value;
+      const opVal = Number(document.getElementById('overlayOpacityNum').value);
+      const overlayOpacity = Number.isFinite(opVal) ? Math.max(0, Math.min(1, opVal / 100)) : 0.88;
+      const contourStyle = document.getElementById('contourStyle').value;
+      const labelMode = document.getElementById('labelMode').value;
+      const scaleUnit = document.getElementById('scaleUnit').value;
+      const frameStyle = document.getElementById('frameStyle').value;
+      const mainBanner = document.getElementById('mainBannerTitle').value.trim();
+      const leftTitle = document.getElementById('leftPanelTitle').value.trim() || 'SLOPE';
+      const rightTitle = document.getElementById('rightPanelTitle').value.trim() || 'ELEVATION';
+
+      let topY = 18;
+      if (mainBanner) {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 26px Segoe UI, Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(mainBanner, PLATE_W / 2, 16);
+        topY = 54;
+      }
+
+      const bottomMargin = 28;
+      const panelH = PLATE_H - topY - bottomMargin;
+      const sidePad = 18;
+      const gap = 12;
+
+      const useKmElev = state.zMax >= 5000;
+      const slopeLegend = {
+        title: 'Legend',
+        heading: 'Slope (Degrees)',
+        unitSuffix: '°',
+        palette: state.slopePalette,
+        minVal: state.sMin,
+        maxVal: state.sMax,
+        showContourSwatch: false,
+        contourStyle
+      };
+      const elevLegend = {
+        title: 'Legend',
+        heading: useKmElev ? 'Elevation (Kilometers)' : 'Elevation (Meters)',
+        unitSuffix: useKmElev ? 'km' : 'm',
+        palette: state.elevPalette,
+        minVal: useKmElev ? (state.zMin / 1000).toFixed(2) : state.zMin,
+        maxVal: useKmElev ? (state.zMax / 1000).toFixed(2) : state.zMax,
+        showContourSwatch: true,
+        contourStyle
+      };
+
+      const commonCfg = { contourStyle, labelMode, scaleUnit, frameStyle, basemapStyle, overlayOpacity };
+
+      if (layout === 'dual') {
+        const panelW = (PLATE_W - sidePad * 2 - gap) / 2;
+        drawMapPanel({ x: sidePad, y: topY, w: panelW, h: panelH }, {
+          ...commonCfg,
+          title: leftTitle,
+          rasterImg: slopeImg,
+          showContours: false,
+          legendOpts: slopeLegend
+        });
+        drawMapPanel({ x: sidePad + panelW + gap, y: topY, w: panelW, h: panelH }, {
+          ...commonCfg,
+          title: rightTitle,
+          rasterImg: elevCleanImg,
+          showContours: true,
+          legendOpts: elevLegend
+        });
+      } else {
+        const panelW = PLATE_W - sidePad * 2;
+        const isSlope = layout === 'single_slope';
+        const isContoursOnly = layout === 'single_contours';
+        drawMapPanel({ x: sidePad, y: topY, w: panelW, h: panelH }, {
+          ...commonCfg,
+          title: isSlope ? leftTitle : (isContoursOnly ? 'CONTOURS' : rightTitle),
+          rasterImg: isSlope ? slopeImg : (isContoursOnly ? contoursOnlyImg : elevCleanImg),
+          showContours: !isSlope,
+          contourStyle: isContoursOnly && contourStyle === 'none' ? 'dashed' : contourStyle,
+          legendOpts: isSlope ? slopeLegend : elevLegend
+        });
+      }
+
+      // Clean footer copyright only
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 10.5px Segoe UI, Arial';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('© 2026 TerraDrift', PLATE_W - sidePad - 2, PLATE_H - 7);
+    }
+
+    const tabMapBtn = document.getElementById('tabMapBtn');
+    const tabPlateBtn = document.getElementById('tabPlateBtn');
+    const mapView = document.getElementById('mapView');
+    const plateView = document.getElementById('plateView');
+
+    tabMapBtn.addEventListener('click', () => {
+      tabMapBtn.classList.add('active'); tabPlateBtn.classList.remove('active');
+      mapView.style.display = 'block'; plateView.style.display = 'none';
+      map.invalidateSize();
+    });
+    tabPlateBtn.addEventListener('click', () => {
+      tabPlateBtn.classList.add('active'); tabMapBtn.classList.remove('active');
+      mapView.style.display = 'none'; plateView.style.display = 'flex';
+      renderPlate();
+    });
+
+    const opRange = document.getElementById('overlayOpacityRange');
+    const opNum = document.getElementById('overlayOpacityNum');
+    opRange.addEventListener('input', () => {
+      opNum.value = opRange.value;
+      updateInteractiveOverlay();
+      renderPlate();
+    });
+    opNum.addEventListener('input', () => {
+      const clamped = Math.max(0, Math.min(100, Number(opNum.value) || 0));
+      opRange.value = clamped;
+      updateInteractiveOverlay();
+      renderPlate();
+    });
+
+    ['layerMode'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', () => { updateInteractiveOverlay(); renderPlate(); });
+    });
+
+    ['plateLayout', 'contourStyle', 'labelMode', 'scaleUnit', 'frameStyle', 'mainBannerTitle', 'leftPanelTitle', 'rightPanelTitle', 'mapAuthor'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => { updateInteractiveOverlay(); renderPlate(); });
+      document.getElementById(id).addEventListener('change', () => { updateInteractiveOverlay(); renderPlate(); });
+    });
+
+    document.getElementById('exportMapBtn').addEventListener('click', () => {
+      renderPlate();
+      const fmt = document.getElementById('downloadFormat').value;
+      const mime = fmt === 'jpg' ? 'image/jpeg' : 'image/png';
+      const ext = fmt === 'jpg' ? 'jpg' : 'png';
+      canvas.toBlob((blob) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `TerraDrift_Slope_Elevation_Map.${ext}`;
+        a.click();
+      }, mime, 0.95);
+    });
+
+    function buildPdfBlobFromCanvas(cnv) {
+      const dataUrl = cnv.toDataURL('image/jpeg', 0.94);
+      const b64 = dataUrl.split(',')[1];
+      const binStr = atob(b64);
+      const jpgBytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) jpgBytes[i] = binStr.charCodeAt(i);
+
+      const pageW = 841.89, pageH = 595.28; // A4 Landscape in points
+      const margin = 14;
+      const maxW = pageW - margin * 2;
+      const maxH = pageH - margin * 2;
+      const ratio = cnv.width / cnv.height;
+      let drawW = maxW, drawH = maxW / ratio;
+      if (drawH > maxH) {
+        drawH = maxH;
+        drawW = maxH * ratio;
+      }
+      const x = ((pageW - drawW) / 2).toFixed(2);
+      const y = ((pageH - drawH) / 2).toFixed(2);
+      const contentStream = `q ${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${x} ${y} cm /Im0 Do Q`;
+
+      const enc = new TextEncoder();
+      const chunks = [];
+      const offsets = [0];
+      let byteLen = 0;
+
+      function pushBytes(u8) {
+        chunks.push(u8);
+        byteLen += u8.length;
+      }
+      function pushStr(s) {
+        pushBytes(enc.encode(s));
+      }
+
+      pushStr('%PDF-1.4\n');
+      pushBytes(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+
+      offsets.push(byteLen);
+      pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+      offsets.push(byteLen);
+      pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+      offsets.push(byteLen);
+      pushStr(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);
+
+      offsets.push(byteLen);
+      pushStr(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${cnv.width} /Height ${cnv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgBytes.length} >>\nstream\n`);
+      pushBytes(jpgBytes);
+      pushStr('\nendstream\nendobj\n');
+
+      offsets.push(byteLen);
+      pushStr(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`);
+
+      const xrefStart = byteLen;
+      pushStr(`xref\n0 ${offsets.length}\n`);
+      pushStr('0000000000 65535 f \n');
+      for (let i = 1; i < offsets.length; i++) {
+        pushStr(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+      }
+      pushStr(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+      return new Blob(chunks, { type: 'application/pdf' });
+    }
+
+    document.getElementById('printPdfBtn').addEventListener('click', () => {
+      if (!state) {
+        alert('Draw or upload an AOI and click "Generate" first!');
+        return;
+      }
+      tabPlateBtn.click();
+      renderPlate();
+      const pdfBlob = buildPdfBlobFromCanvas(canvas);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(pdfBlob);
+      a.download = 'TerraDrift_Slope_Elevation_Map.pdf';
+      a.click();
+    });
+
+    renderPlate();
+  </script>
+</body>
+</html>
