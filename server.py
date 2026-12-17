@@ -58,10 +58,33 @@ def ensure_ee_initialized():
         if _ee_initialized:
             return
         try:
-            sa_email = os.environ.get('EE_SERVICE_ACCOUNT')
-            sa_key_json = os.environ.get('EE_KEY_JSON')
-            if sa_email and sa_key_json:
-                creds = ee.ServiceAccountCredentials(sa_email, key_data=sa_key_json)
+            sa_email = (os.environ.get('EE_SERVICE_ACCOUNT') or '').strip()
+            sa_key_raw = (os.environ.get('EE_KEY_JSON') or '').strip()
+            if sa_key_raw:
+                key_obj = None
+                candidates = [sa_key_raw]
+                try:
+                    candidates.append(base64.b64decode(sa_key_raw).decode('utf-8'))
+                except Exception:
+                    pass
+                for cand in candidates:
+                    try:
+                        parsed = json.loads(cand)
+                        if isinstance(parsed, str):
+                            parsed = json.loads(parsed)
+                        if isinstance(parsed, dict):
+                            key_obj = parsed
+                            break
+                    except Exception:
+                        continue
+                if key_obj is None or not key_obj.get('private_key') or not (sa_email or key_obj.get('client_email')):
+                    raise RuntimeError(
+                        'EE_KEY_JSON is invalid. Paste the FULL contents of your Google Service Account '
+                        '.json key file (starting with {"type": "service_account", ... "private_key": ...}), '
+                        'not a numeric ID or partial value.'
+                    )
+                email = sa_email or key_obj['client_email']
+                creds = ee.ServiceAccountCredentials(email, key_data=json.dumps(key_obj))
                 ee.Initialize(credentials=creds, project=EE_PROJECT)
             else:
                 try:
