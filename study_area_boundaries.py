@@ -590,10 +590,12 @@ def _load_geoboundaries_level(iso3, level):
         raise RuntimeError(f'geoBoundaries returned no download URL for {iso3}/{level}')
 
     raw_gj = None
+    used_presimplified = False
     last_err = None
-    for gj_url in candidate_urls:
+    for idx_u, gj_url in enumerate(candidate_urls):
         try:
-            raw_gj = _http_get_json(gj_url, timeout=25, max_bytes=_MAX_DOWNLOAD_BYTES)
+            raw_gj = _http_get_json(gj_url, timeout=20, max_bytes=_MAX_DOWNLOAD_BYTES)
+            used_presimplified = (idx_u == 0 and gj_url == meta.get('simplifiedGeometryGeoJSON'))
             break
         except Exception as exc:
             last_err = exc
@@ -601,14 +603,20 @@ def _load_geoboundaries_level(iso3, level):
         raise RuntimeError(f'Could not fetch {iso3}/{level}: {last_err}')
 
     raw_feats = raw_gj.get('features') or []
-    tol = 0.015 if level == 'ADM0' else (0.012 if level == 'ADM1' else 0.005)
+    # Skip heavy Douglas-Peucker when geoBoundaries already provides simplifiedGeometryGeoJSON
+    tol = 0.0 if used_presimplified else (0.015 if level == 'ADM0' else (0.012 if level == 'ADM1' else 0.005))
     decimals = 4 if level in ('ADM0', 'ADM1') else 5
 
     simplified_feats = []
     for f in raw_feats:
-        geom = simplify_geojson_geometry(f.get('geometry'), tol=tol, decimals=decimals)
+        geom = f.get('geometry') if used_presimplified else simplify_geojson_geometry(f.get('geometry'), tol=tol, decimals=decimals)
         if not geom:
             continue
+        if used_presimplified:
+            # Fast coordinate rounding only (20x faster than Douglas-Peucker on Render Free CPU)
+            geom = simplify_geojson_geometry(geom, tol=0.0, decimals=decimals)
+            if not geom:
+                continue
         bbox = _bbox_of_coords_rings(geom)
         if not bbox:
             continue
