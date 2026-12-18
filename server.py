@@ -19,6 +19,12 @@ try:
 except ImportError:
     ee = None
 
+from study_area_boundaries import (
+    parse_boundary_override,
+    parse_context_points,
+    resolve_study_area_boundaries,
+)
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 EE_PROJECT = os.environ.get('EE_PROJECT', 'coastsat-8824')
 MAX_AOI_SQKM = 500.0
@@ -868,6 +874,19 @@ class WebGISHandler(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             self.wfile.write(content)
+        elif self.path.split('?')[0] == '/study_area_map.js':
+            js_path = os.path.join(BASE_DIR, 'study_area_map.js')
+            if not os.path.exists(js_path):
+                self.send_error(404, 'study_area_map.js not found')
+                return
+            with open(js_path, 'rb') as f:
+                content = f.read()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/javascript; charset=utf-8')
+            self.send_header('Content-Length', str(len(content)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(content)
         elif self.path == '/assets/terradrift-logo.jpg':
             logo_path = os.path.join(BASE_DIR, 'assets', 'terradrift-logo.jpg')
             if not os.path.exists(logo_path):
@@ -900,19 +919,28 @@ class WebGISHandler(BaseHTTPRequestHandler):
                 self.send_error(400, 'Tile coordinates out of range')
                 return
             tile_url = TILE_PROVIDERS[style].format(z=z, x=x, y=y)
-            try:
-                req = urllib.request.Request(tile_url, headers={'User-Agent': 'TerraDrift/1.0'})
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    tile_bytes = resp.read()
-                    ctype = resp.headers.get('Content-Type', 'image/jpeg')
+            last_exc = None
+            tile_bytes = None
+            ctype = 'image/jpeg'
+            for attempt in range(2):
+                try:
+                    req = urllib.request.Request(tile_url, headers={'User-Agent': 'TerraDrift/2.0'})
+                    with urllib.request.urlopen(req, timeout=12) as resp:
+                        tile_bytes = resp.read()
+                        ctype = resp.headers.get('Content-Type', 'image/jpeg')
+                    last_exc = None
+                    break
+                except Exception as exc:
+                    last_exc = exc
+            if tile_bytes is not None:
                 self.send_response(200)
                 self.send_header('Content-Type', ctype)
                 self.send_header('Content-Length', str(len(tile_bytes)))
                 self.send_header('Cache-Control', 'public, max-age=86400')
                 self.end_headers()
                 self.wfile.write(tile_bytes)
-            except Exception as exc:
-                self.send_error(502, f'Tile fetch failed: {exc}')
+            else:
+                self.send_error(502, f'Tile fetch failed: {last_exc}')
         else:
             self.send_error(404, 'Not Found')
 
@@ -940,6 +968,50 @@ class WebGISHandler(BaseHTTPRequestHandler):
                 payload = json.loads(raw)
                 geometry, summary = parse_uploaded_aoi(payload)
                 self._send_json(200, {'ok': True, 'geometry': geometry, 'summary': summary})
+            except ValueError as exc:
+                self._send_json(400, {'ok': False, 'error': str(exc)})
+            except Exception as exc:
+                traceback.print_exc()
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+        elif self.path == '/api/study-area-boundaries':
+            try:
+                content_len = int(self.headers.get('Content-Length', 0))
+                if content_len <= 0:
+                    raise ValueError('Empty request body')
+                raw = self.rfile.read(content_len).decode('utf-8')
+                payload = json.loads(raw)
+                data = resolve_study_area_boundaries(
+                    payload, ee_module=ee, ee_initialized=_ee_initialized
+                )
+                self._send_json(200, {'ok': True, 'data': data})
+            except ValueError as exc:
+                self._send_json(400, {'ok': False, 'error': str(exc)})
+            except Exception as exc:
+                traceback.print_exc()
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+        elif self.path == '/api/parse-boundary-override':
+            try:
+                content_len = int(self.headers.get('Content-Length', 0))
+                if content_len <= 0:
+                    raise ValueError('Empty request body')
+                raw = self.rfile.read(content_len).decode('utf-8')
+                payload = json.loads(raw)
+                fc, summary = parse_boundary_override(payload)
+                self._send_json(200, {'ok': True, 'featureCollection': fc, 'summary': summary})
+            except ValueError as exc:
+                self._send_json(400, {'ok': False, 'error': str(exc)})
+            except Exception as exc:
+                traceback.print_exc()
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+        elif self.path == '/api/parse-context-points':
+            try:
+                content_len = int(self.headers.get('Content-Length', 0))
+                if content_len <= 0:
+                    raise ValueError('Empty request body')
+                raw = self.rfile.read(content_len).decode('utf-8')
+                payload = json.loads(raw)
+                parsed, summary = parse_context_points(payload)
+                self._send_json(200, {'ok': True, 'data': parsed, 'summary': summary})
             except ValueError as exc:
                 self._send_json(400, {'ok': False, 'error': str(exc)})
             except Exception as exc:

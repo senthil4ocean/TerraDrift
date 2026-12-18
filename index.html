@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TerraDrift — Precision Terrain &amp; Relief Mapping</title>
+  <title>TerraDrift v2.0 — Precision Terrain &amp; Publication Cartography</title>
   <link rel="icon" type="image/jpeg" href="/assets/terradrift-logo.jpg" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
@@ -23,8 +23,38 @@
       overflow: hidden;
     }
     .brand-logo-img {
-      width: 100%; height: 108px; object-fit: contain; display: block;
+      width: 100%; height: 96px; object-fit: contain; display: block;
     }
+
+    /* Sidebar Workflow Stage Tabs & Step 3 Sub-Tabs */
+    .sidebar-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      background: #f1f5f9; padding: 4px; border-radius: 8px; border: 1px solid #cbd5e1;
+    }
+    .s-tab-btn {
+      padding: 6.5px 4px; font-size: 11px; font-weight: 700; border-radius: 6px;
+      background: transparent; color: #475569; border: none; cursor: pointer;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .s-tab-btn:hover { background: #e2e8f0; color: #0f172a; }
+    .s-tab-btn.active { background: #1d4ed8; color: #ffffff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2); }
+    .s-tab-btn:disabled { opacity: 0.45; cursor: not-allowed; background: transparent; color: #94a3b8; }
+
+    .sub-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      margin-bottom: 8px; background: #e2e8f0; padding: 3px; border-radius: 6px;
+    }
+    .sub-tab-btn {
+      padding: 5px 4px; font-size: 10.5px; font-weight: 700; border-radius: 5px;
+      background: transparent; color: #334155; border: none; cursor: pointer;
+    }
+    .sub-tab-btn:hover { background: rgba(255,255,255,0.6); }
+    .sub-tab-btn.active { background: #ffffff; color: #1d4ed8; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
+
+    .step-pane { display: none; }
+    .step-pane.active { display: block; }
+    .sub-pane { display: none; }
+    .sub-pane.active { display: block; }
 
     .step-badge {
       display: inline-block; background: #e0e7ff; color: #1e40af; font-weight: 700;
@@ -154,12 +184,18 @@
 <body>
   <div id="sidebar">
     <div class="brand-header">
-      <img class="brand-logo-img" src="/assets/terradrift-logo.jpg" alt="TerraDrift — Precision Terrain &amp; Relief Mapping" />
+      <img class="brand-logo-img" src="/assets/terradrift-logo.jpg" alt="TerraDrift v2.0 — Precision Terrain &amp; Publication Cartography" />
     </div>
 
-    <!-- STEP 1: AREA OF INTEREST -->
-    <div class="box">
-      <span class="step-badge">Step 1 · Study Area (AOI)</span>
+    <div class="sidebar-tabs" role="tablist">
+      <button type="button" class="s-tab-btn active" id="sTab1Btn">1. Study Area</button>
+      <button type="button" class="s-tab-btn" id="sTab2Btn">2. Engine</button>
+      <button type="button" class="s-tab-btn" id="sTab3Btn">3. Cartography</button>
+    </div>
+
+    <!-- STEP 1: AREA OF INTEREST & CUSTOM AOI -->
+    <div class="box step-pane active" id="stepPane1">
+      <span class="step-badge">Step 1 · Study Area &amp; Custom AOI</span>
 
       <div class="field">
         <label>Study Region Quick Jump</label>
@@ -181,9 +217,10 @@
 
       <div class="grid-2 field">
         <div>
-          <label>AOI Input Source</label>
+          <label>Custom AOI Source</label>
           <select id="aoiInputSource">
             <option value="draw" selected>Draw on Map</option>
+            <option value="coords">Enter Coordinates / BBox</option>
             <option value="geojson">Upload GeoJSON (.geojson)</option>
             <option value="kml">Upload KML / KMZ (.kml, .kmz)</option>
             <option value="shp">Upload Shapefile (.zip, .shp)</option>
@@ -203,6 +240,15 @@
         </div>
       </div>
 
+      <div id="customAoiBboxPanel" class="field" style="display:none; background:#fff; border:1px dashed #94a3b8; border-radius:6px; padding:7px;">
+        <label>Custom AOI Bounding Box or Point (Lat, Lon)</label>
+        <div class="row" style="gap:5px;">
+          <input type="text" id="customAoiCoordsInput" placeholder="minLat,minLon,maxLat,maxLon or lat,lon" />
+          <button id="applyCustomAoiBtn" class="outline sm" type="button">Apply</button>
+        </div>
+        <div style="font-size:10px; color:#64748b; margin-top:3px;">Example: 12.98, 80.18, 13.03, 80.24</div>
+      </div>
+
       <div id="uploadPanel" class="field" style="display:none; background:#fff; border:1px dashed #94a3b8; border-radius:6px; padding:7px;">
         <div class="field" id="csvModeWrap" style="display:none;">
           <label>CSV Geometry Type</label>
@@ -217,17 +263,23 @@
         <input type="file" id="aoiFileUpload" accept=".geojson,.json,.kml,.kmz,.csv,.zip,.shp" style="font-size:11px; padding:3px;" />
       </div>
 
-      <div class="field" style="margin-top:4px;">
-        <label>Measurement Display Unit</label>
-        <select id="measureUnit">
-          <option value="auto" selected>All Units (sq.m, sq.km, ha, acre, cent, sq.ft)</option>
-          <option value="sqm">Square Meters (sq.m) &amp; Meters</option>
-          <option value="sqkm">Square Kilometers (sq.km) &amp; km</option>
-          <option value="hectare">Hectares (ha) &amp; Meters</option>
-          <option value="acre">Acres &amp; Feet</option>
-          <option value="cent">Cents &amp; Feet</option>
-          <option value="sqft">Square Feet (sq.ft) &amp; Feet</option>
-        </select>
+      <div class="grid-2 field" style="margin-top:4px;">
+        <div>
+          <label>Study Site / AOI Label</label>
+          <input type="text" id="customAoiName" value="" placeholder="e.g. Adyar Coastal Zone" />
+        </div>
+        <div>
+          <label>Measurement Display Unit</label>
+          <select id="measureUnit">
+            <option value="auto" selected>All Units (sq.km, ha)</option>
+            <option value="sqm">Square Meters (sq.m)</option>
+            <option value="sqkm">Square Kilometers (sq.km)</option>
+            <option value="hectare">Hectares (ha)</option>
+            <option value="acre">Acres &amp; Feet</option>
+            <option value="cent">Cents &amp; Feet</option>
+            <option value="sqft">Square Feet (sq.ft)</option>
+          </select>
+        </div>
       </div>
 
       <div class="row" style="justify-content:space-between; margin-top:4px;">
@@ -241,11 +293,24 @@
         <div id="aoiMetricsPrimary" class="aoi-metrics-primary"></div>
         <div id="aoiMetricsGrid" class="aoi-metrics-grid"></div>
       </div>
+
+      <div class="field" style="margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1;">
+        <label>Context Points &amp; Transects (Optional .csv / .geojson)</label>
+        <div class="row">
+          <input type="file" id="contextPointsUpload" accept=".csv,.geojson,.json" style="font-size:11px; padding:3px; flex:1;" />
+          <button id="clearContextPtsBtn" class="outline sm" type="button" style="display:none;">Clear</button>
+        </div>
+        <div id="contextPtsStatus" style="font-size:10px; color:#475569; margin-top:2px;"></div>
+      </div>
+
+      <div class="row" style="margin-top:8px;">
+        <button type="button" id="goToStep2Btn" class="outline">Next: Terrain &amp; Map Engine →</button>
+      </div>
     </div>
 
-    <!-- STEP 2: TERRAIN & CONTOUR ENGINE -->
-    <div class="box">
-      <span class="step-badge">Step 2 · Terrain &amp; Contour Options</span>
+    <!-- STEP 2: TERRAIN & STUDY AREA ENGINE -->
+    <div class="box step-pane" id="stepPane2">
+      <span class="step-badge">Step 2 · Processing Engine</span>
 
       <div class="field">
         <label>Elevation Dataset</label>
@@ -304,7 +369,10 @@
         </div>
       </div>
 
-      <button id="runBtn" class="green" type="button">Generate</button>
+      <div style="display:grid; grid-template-columns:1fr; gap:6px; margin-top:4px;">
+        <button id="runBtn" class="green" type="button">Generate Terrain + Publication Map</button>
+        <button id="runStudyAreaOnlyBtn" class="outline" type="button" style="border-color:#2563eb; color:#1d4ed8;">Generate Study Area Map Only (Skip DEM)</button>
+      </div>
 
       <div id="pipelineBox">
         <div class="pipe-step" id="st1">⏳ 1. Clipping elevation dataset to AOI...</div>
@@ -314,159 +382,478 @@
       </div>
     </div>
 
-    <!-- STEP 3: LAYOUT DESIGN & EXPORT -->
-    <div class="box" id="resultsBox" style="display:none;">
-      <span class="step-badge">Step 3 · Layout Design &amp; Export</span>
-
-      <div class="preview-grid">
-        <div class="preview-card active" id="cardSlope" title="Slope layer">
-          <img id="thumbSlope" alt="Slope" />
-          <span>Slope</span>
-        </div>
-        <div class="preview-card" id="cardElev" title="Elevation + Contours">
-          <img id="thumbElev" alt="Elevation & Contours" />
-          <span>Elevation + Contours</span>
-        </div>
-        <div class="preview-card" id="cardContours" title="Contours only">
-          <img id="thumbContours" alt="Contours Only" />
-          <span>Contours Only</span>
-        </div>
+    <!-- STEP 3: CARTOGRAPHY & EXPORT (TABBED SUB-SECTIONS) -->
+    <div class="box step-pane" id="stepPane3">
+      <div id="step3EmptyHint" style="font-size:11.5px; color:#475569; padding:8px; background:#fff; border:1px dashed #cbd5e1; border-radius:6px;">
+        Define an AOI in <b>1. Study Area</b> and click <b>Generate</b> or <b>Generate Study Area Map Only</b> in <b>2. Engine</b> to unlock publication cartography &amp; export.
       </div>
 
-      <div class="grid-2 field">
-        <div>
-          <label>Layout Design</label>
-          <select id="plateLayout">
-            <option value="dual" selected>Dual (Slope | Elevation)</option>
-            <option value="single_elev">Single: Elevation &amp; Contours</option>
-            <option value="single_slope">Single: Slope</option>
-            <option value="single_contours">Single: Contours Only</option>
-          </select>
-        </div>
-        <div>
-          <label>Map Background</label>
-          <select id="basemapStyle">
-            <option value="white" selected>Clean White</option>
-            <option value="google_hybrid">Google Satellite Hybrid</option>
-            <option value="esri_hybrid">Esri Satellite Hybrid</option>
-            <option value="satellite">Satellite (No Labels)</option>
-            <option value="topo">Topography Map</option>
-          </select>
-        </div>
-      </div>
+      <div id="resultsBox" style="display:none;">
+        <span class="step-badge">Step 3 · Publication Cartography</span>
 
-      <div class="field">
-        <label>Map Title Preset</label>
-        <select id="titlePreset">
-          <option value="ref_default" selected>SLOPE  |  ELEVATION (Standard)</option>
-          <option value="terrain_relief">TERRAIN SLOPE  |  ELEVATION &amp; CONTOURS</option>
-          <option value="topo_analysis">TOPOGRAPHIC RELIEF &amp; SLOPE ANALYSIS</option>
-          <option value="site_grading">SITE GRADING &amp; CONTOUR SURVEY</option>
-          <option value="watershed_map">WATERSHED TERRAIN &amp; SLOPE MAP</option>
-          <option value="custom">Custom Title...</option>
-        </select>
-      </div>
+        <div class="sub-tabs" role="tablist">
+          <button type="button" class="sub-tab-btn active" id="subLayoutBtn">Layout</button>
+          <button type="button" class="sub-tab-btn" id="subStyleBtn">Symbology</button>
+          <button type="button" class="sub-tab-btn" id="subExportBtn">Labels &amp; Export</button>
+        </div>
 
-      <div id="customTitleFields" style="display:none; margin-bottom:7px; padding:7px; background:#fff; border:1px solid #e2e8f0; border-radius:6px;">
-        <div class="field"><label>Main Banner Title (Optional)</label><input type="text" id="mainBannerTitle" value="" placeholder="Optional top title across layout" /></div>
-        <div class="grid-2 field">
-          <div><label>Left Panel Title</label><input type="text" id="leftPanelTitle" value="SLOPE" /></div>
-          <div><label>Right Panel Title</label><input type="text" id="rightPanelTitle" value="ELEVATION" /></div>
-        </div>
-        <div class="field"><label>Organization (Optional)</label><input type="text" id="mapAuthor" value="TerraDrift" /></div>
-      </div>
+        <!-- SUB-PANE 1: LAYOUT -->
+        <div class="sub-pane active" id="subPaneLayout">
+          <div class="preview-grid" id="terrainPreviewGrid">
+            <div class="preview-card active" id="cardSlope" title="Slope layer">
+              <img id="thumbSlope" alt="Slope" />
+              <span>Slope</span>
+            </div>
+            <div class="preview-card" id="cardElev" title="Elevation + Contours">
+              <img id="thumbElev" alt="Elevation & Contours" />
+              <span>Elevation + Contours</span>
+            </div>
+            <div class="preview-card" id="cardContours" title="Contours only">
+              <img id="thumbContours" alt="Contours Only" />
+              <span>Contours Only</span>
+            </div>
+          </div>
 
-      <div class="grid-2 field">
-        <div>
-          <label>Contour Line Style</label>
-          <select id="contourStyle">
-            <option value="dashed" selected>Dashed Lines</option>
-            <option value="solid">Solid Thin Lines</option>
-            <option value="solid_index">Solid + Bold Index</option>
-            <option value="none">Hide Contours</option>
-          </select>
-        </div>
-        <div>
-          <label>Contour Labels</label>
-          <select id="labelMode">
-            <option value="aligned" selected>Aligned Along Lines</option>
-            <option value="horizontal">Horizontal</option>
-            <option value="off">Off</option>
-          </select>
-        </div>
-      </div>
+          <div class="grid-2 field">
+            <div>
+              <label>Layout Design</label>
+              <select id="plateLayout">
+                <option value="dual" selected>Dual (Slope | Elevation)</option>
+                <option value="single_elev">Single: Elevation &amp; Contours</option>
+                <option value="single_slope">Single: Slope</option>
+                <option value="single_contours">Single: Contours Only</option>
+                <option value="study_area">Study Area Map (Locator Insets)</option>
+              </select>
+            </div>
+            <div>
+              <label>Map Background</label>
+              <select id="basemapStyle">
+                <option value="white" selected>Clean Cartographic</option>
+                <option value="google_hybrid">Google Satellite Hybrid</option>
+                <option value="esri_hybrid">Esri Satellite Hybrid</option>
+                <option value="satellite">Satellite Imagery (No Labels)</option>
+                <option value="topo">Topographic Basemap</option>
+              </select>
+            </div>
+          </div>
 
-      <div class="grid-2 field">
-        <div>
-          <label>Scale Bar Units</label>
-          <select id="scaleUnit">
-            <option value="meters" selected>Meters</option>
-            <option value="feet">Feet</option>
-            <option value="km">Kilometers</option>
-          </select>
-        </div>
-        <div>
-          <label>AOI Border / Grid</label>
-          <select id="frameStyle">
-            <option value="clean" selected>Clean Edges</option>
-            <option value="border">Black AOI Border</option>
-            <option value="grid">Outer Lat/Lon Grid</option>
-            <option value="border_grid">AOI Border + Outer Grid</option>
-          </select>
-        </div>
-      </div>
+          <div id="studyAreaLayoutGroup" style="display:none;">
+            <div class="field">
+              <label>Study Area Composition</label>
+              <select id="saLayoutPreset">
+                <option value="nested_3panel" selected>Nested 3-Panel (Country → Region → Study Site)</option>
+                <option value="main_corner_inset">Main Map + Corner Locator Inset</option>
+                <option value="side_by_side_2panel">2-Panel Side-by-Side (Regional | Study Site)</option>
+              </select>
+            </div>
 
-      <div class="grid-2 field">
-        <div>
-          <label>Footer Information</label>
-          <select id="footerMode">
-            <option value="all" selected>Dataset + Area + Copyright</option>
-            <option value="area">Area + Copyright</option>
-            <option value="data">Dataset + Copyright</option>
-            <option value="copyright">Copyright Only</option>
-          </select>
-        </div>
-        <div>
-          <label>Overlay Opacity (%)</label>
-          <div class="row" style="gap:5px;">
-            <input type="range" id="overlayOpacityRange" min="0" max="100" value="88" style="flex:1;" />
-            <input type="number" id="overlayOpacityNum" min="0" max="100" value="88" style="width:52px; padding:5px 4px; text-align:center;" />
+            <div class="grid-2 field" id="saCornerOptions" style="display:none;">
+              <div>
+                <label>Corner Inset Levels</label>
+                <select id="saCornerLevels">
+                  <option value="both" selected>Country + Regional</option>
+                  <option value="country">Country Only</option>
+                  <option value="state">State / District Only</option>
+                </select>
+              </div>
+              <div>
+                <label>Inset Corner</label>
+                <select id="saCornerPos">
+                  <option value="tl" selected>Top-Left (TL)</option>
+                  <option value="tr">Top-Right (TR)</option>
+                  <option value="bl">Bottom-Left (BL)</option>
+                  <option value="br">Bottom-Right (BR)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2 field">
+              <div>
+                <label>Inset Zoom Margin</label>
+                <select id="saPaddingPreset">
+                  <option value="15">Tight (15%)</option>
+                  <option value="30" selected>Balanced (30%)</option>
+                  <option value="45">Regional (45%)</option>
+                  <option value="60">Wide Context (60%)</option>
+                  <option value="custom">Custom...</option>
+                </select>
+              </div>
+              <div>
+                <label>Margin (%)</label>
+                <div class="row" style="gap:4px;">
+                  <input type="range" id="saPaddingRange" min="5" max="65" value="30" style="flex:1;" />
+                  <input type="number" id="saPaddingNum" min="5" max="65" value="30" style="width:46px; padding:5px 4px; text-align:center;" />
+                </div>
+              </div>
+            </div>
+
+            <div id="saDemOverlayWrap" class="field" style="display:none; padding:6px 8px; background:#fff; border:1px solid #cbd5e1; border-radius:6px;">
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin-bottom:4px;">
+                <input type="checkbox" id="saOverlayDemToggle" />
+                <span>Overlay Clipped DEM / Slope in AOI Panel</span>
+              </label>
+              <select id="saOverlayDemLayer" style="font-size:11px;">
+                <option value="elev" selected>Elevation + Contours</option>
+                <option value="elevClean">Elevation Only</option>
+                <option value="slope">Slope (Degrees)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field" id="terrainLayerModeField">
+            <label>Interactive Map Layer (Tab 1)</label>
+            <select id="layerMode">
+              <option value="elev" selected>Elevation + Contours</option>
+              <option value="elevClean">Elevation Only</option>
+              <option value="slopeContours">Slope + Contours</option>
+              <option value="slope">Slope Only</option>
+              <option value="contoursOnly">Contours Over Basemap</option>
+            </select>
           </div>
         </div>
-      </div>
 
-      <div class="field">
-        <label>Interactive Map Layer (Tab 1)</label>
-        <select id="layerMode">
-          <option value="elev" selected>Elevation + Contours</option>
-          <option value="elevClean">Elevation Only</option>
-          <option value="slopeContours">Slope + Contours</option>
-          <option value="slope">Slope Only</option>
-          <option value="contoursOnly">Contours Over Basemap</option>
-        </select>
-      </div>
+        <!-- SUB-PANE 2: SYMBOLOGY & INDICATORS -->
+        <div class="sub-pane" id="subPaneStyle">
+          <div id="studyAreaStyleGroup" style="display:none;">
+            <div class="field">
+              <label>Target Highlight Style (All Frames)</label>
+              <select id="saIndicatorStyle">
+                <option value="poly_fill_outline" selected>Polygon Highlight (Clean Fill + Outline)</option>
+                <option value="poly_pin">Polygon Highlight + Site Marker Symbol</option>
+                <option value="extent_outline">Extent Frame Only (Crisp Box Outline)</option>
+                <option value="poly_and_extent">Polygon Highlight + Extent Frame</option>
+              </select>
+            </div>
 
-      <div class="row field" style="margin-top:8px;">
-        <select id="downloadFormat" style="width:110px; flex-shrink:0;">
-          <option value="png" selected>PNG</option>
-          <option value="jpg">JPG</option>
-        </select>
-        <button id="exportMapBtn" type="button">Download</button>
-        <button id="printPdfBtn" class="outline sm" type="button">PDF</button>
-      </div>
+            <div class="field">
+              <label>Indicator Color Harmony (Preset)</label>
+              <select id="saColorPreset">
+                <option value="crimson_trio" selected>Publication Crimson (Unified)</option>
+                <option value="navy_teal">Scientific Navy → Teal → Crimson</option>
+                <option value="amber_earth">Amber → Terracotta → Crimson</option>
+                <option value="emerald_gold">Forest → Emerald → Amber</option>
+                <option value="indigo_rose">Royal Indigo → Cobalt → Rose</option>
+                <option value="charcoal_red">Monochrome Ink + Crimson Site</option>
+                <option value="custom">Custom Per-Frame Colors...</option>
+              </select>
+            </div>
 
-      <div class="field" style="margin-top:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
-        <label>GIS &amp; Raw Data Export</label>
-        <div class="row">
-          <select id="rawExportSelect"></select>
-          <button id="rawDownloadBtn" class="outline sm" type="button">Download</button>
+            <div class="field" style="display:grid; grid-template-columns:repeat(3,1fr); gap:5px;">
+              <div>
+                <label style="font-size:10px;">Country</label>
+                <input type="color" id="saColorCountry" value="#dc2626" style="width:100%; height:26px; padding:1px; border:1px solid #cbd5e1; border-radius:5px; cursor:pointer;" title="Country Frame Highlight Color" />
+              </div>
+              <div>
+                <label style="font-size:10px;">State / Dist.</label>
+                <input type="color" id="saColorRegion" value="#dc2626" style="width:100%; height:26px; padding:1px; border:1px solid #cbd5e1; border-radius:5px; cursor:pointer;" title="Region / District Frame Highlight Color" />
+              </div>
+              <div>
+                <label style="font-size:10px;">Study Site</label>
+                <input type="color" id="saHighlightColor" value="#dc2626" style="width:100%; height:26px; padding:1px; border:1px solid #cbd5e1; border-radius:5px; cursor:pointer;" title="Study Site (AOI) Highlight Color" />
+              </div>
+            </div>
+
+            <div class="grid-2 field">
+              <div>
+                <label>Site Marker Symbol (Point)</label>
+                <select id="saSiteMarkerStyle">
+                  <option value="target_ring" selected>Target Ring (Pulse)</option>
+                  <option value="pin_drop">Location Pin (Drop)</option>
+                  <option value="star">5-Point Star (Landmark)</option>
+                  <option value="diamond">Survey Diamond (GIS)</option>
+                  <option value="crosshair">Crosshair / Reticle</option>
+                  <option value="triangle">Elevation Triangle</option>
+                  <option value="flag">Field Survey Flag</option>
+                  <option value="dot">Solid Dot</option>
+                  <option value="none">None (Polygon Only)</option>
+                </select>
+              </div>
+              <div>
+                <label>Marker Size</label>
+                <select id="saSiteMarkerSize">
+                  <option value="0.8">Small</option>
+                  <option value="1.0" selected>Standard</option>
+                  <option value="1.3">Large</option>
+                  <option value="1.65">Extra Large</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2 field">
+              <div>
+                <label>AOI Polygon Fill</label>
+                <select id="saAoiFillMode">
+                  <option value="subtle" selected>Subtle Tint (10%)</option>
+                  <option value="outline">Outline Only (0%)</option>
+                  <option value="accent">Medium Accent (20%)</option>
+                </select>
+              </div>
+              <div>
+                <label>Basemap / Atlas Theme</label>
+                <select id="saMapTheme">
+                  <option value="natural" selected>Natural Atlas</option>
+                  <option value="academic">Academic Light</option>
+                  <option value="monochrome">Monochrome Print</option>
+                  <option value="contrast">High-Contrast Earth</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Panel Connector / Leader Lines</label>
+              <select id="saLeaderMode">
+                <option value="elbow_dashed" selected>Gutter Elbow (Dashed)</option>
+                <option value="elbow_solid">Gutter Elbow (Solid)</option>
+                <option value="direct_dashed">Direct Corner (Dashed)</option>
+                <option value="direct_solid">Direct Corner (Solid)</option>
+                <option value="callout_arrow">Pointer Arrow</option>
+                <option value="off">None (Clean Panels)</option>
+              </select>
+            </div>
+
+            <div class="field" style="padding:5px 7px; background:#fff; border:1px solid #e2e8f0; border-radius:6px; display:flex; flex-direction:column; gap:4px;">
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin-bottom:0;">
+                <input type="checkbox" id="saShowAoiAllPanels" checked />
+                <span>Show Custom AOI &amp; Marker in All Frames</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin-bottom:0;">
+                <input type="checkbox" id="saShowInsetGrid" checked />
+                <span>Show Lat / Lon Grid on Inset Frames</span>
+              </label>
+            </div>
+
+            <div class="field" style="margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1;">
+              <label>Custom Boundary Override (.geojson / .zip shapefile)</label>
+              <div class="row" style="gap:5px; margin-bottom:4px;">
+                <select id="saOverrideLevel" style="width:115px; flex-shrink:0;">
+                  <option value="adm1" selected>State / Region</option>
+                  <option value="adm2">District / County</option>
+                  <option value="country">Country</option>
+                </select>
+                <input type="file" id="saCustomBoundaryUpload" accept=".geojson,.json,.zip,.shp" style="font-size:11px; padding:3px; flex:1;" />
+                <button id="saClearOverrideBtn" class="outline sm" type="button" style="display:none;">Clear</button>
+              </div>
+              <div id="saOverrideStatus" style="font-size:10px; color:#475569;"></div>
+            </div>
+          </div>
+
+          <div class="grid-2 field" id="terrainContourRow">
+            <div>
+              <label>Contour Line Style</label>
+              <select id="contourStyle">
+                <option value="dashed" selected>Dashed Lines</option>
+                <option value="solid">Solid Thin Lines</option>
+                <option value="solid_index">Solid + Bold Index</option>
+                <option value="none">Hide Contours</option>
+              </select>
+            </div>
+            <div>
+              <label>Contour Labels</label>
+              <select id="labelMode">
+                <option value="aligned" selected>Aligned Along Lines</option>
+                <option value="horizontal">Horizontal</option>
+                <option value="off">Off</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Overlay Opacity (%)</label>
+            <div class="row" style="gap:5px;">
+              <input type="range" id="overlayOpacityRange" min="0" max="100" value="88" style="flex:1;" />
+              <input type="number" id="overlayOpacityNum" min="0" max="100" value="88" style="width:52px; padding:5px 4px; text-align:center;" />
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-PANE 3: LABELS, TITLES & EXPORT -->
+        <div class="sub-pane" id="subPaneExport">
+          <div class="field" id="titlePresetWrap">
+            <label>Terrain Title Preset</label>
+            <select id="titlePreset">
+              <option value="ref_default" selected>SLOPE  |  ELEVATION (Standard)</option>
+              <option value="terrain_relief">TERRAIN SLOPE  |  ELEVATION &amp; CONTOURS</option>
+              <option value="topo_analysis">TOPOGRAPHIC RELIEF &amp; SLOPE ANALYSIS</option>
+              <option value="site_grading">SITE GRADING &amp; CONTOUR SURVEY</option>
+              <option value="watershed_map">WATERSHED TERRAIN &amp; SLOPE MAP</option>
+              <option value="custom">Custom Title...</option>
+            </select>
+          </div>
+
+          <div class="field" id="saTitlePresetWrap" style="display:none;">
+            <label>Study Area Title Format</label>
+            <select id="saTitlePreset">
+              <option value="loc_map" selected>Study Area Location Map</option>
+              <option value="physio">Physiographic &amp; Administrative Context</option>
+              <option value="regional">Regional Setting &amp; Study Site</option>
+              <option value="coastal">Coastal / Watershed Study Area</option>
+              <option value="custom">Custom Title...</option>
+            </select>
+          </div>
+
+          <div id="customTitleFields" style="display:none; margin-bottom:7px; padding:7px; background:#fff; border:1px solid #e2e8f0; border-radius:6px;">
+            <div class="field"><label>Main Banner Title</label><input type="text" id="mainBannerTitle" value="" placeholder="Optional top title across layout" /></div>
+            <div class="grid-2 field" id="dualPanelTitleRow">
+              <div><label>Left Panel Title</label><input type="text" id="leftPanelTitle" value="SLOPE" /></div>
+              <div><label>Right Panel Title</label><input type="text" id="rightPanelTitle" value="ELEVATION" /></div>
+            </div>
+            <div class="field"><label>Organization / Author</label><input type="text" id="mapAuthor" value="TerraDrift" /></div>
+          </div>
+
+          <div id="studyAreaLabelsGroup" style="display:none;">
+            <div class="grid-2 field">
+              <div><label>Country Panel Title</label><input type="text" id="saCountryTitle" value="COUNTRY" /></div>
+              <div><label>Region / District Title</label><input type="text" id="saRegionTitle" value="STATE / DISTRICT" /></div>
+            </div>
+            <div class="grid-2 field">
+              <div><label>Zoomed AOI Title</label><input type="text" id="saAoiTitle" value="STUDY SITE" /></div>
+              <div><label>Site Callout Label</label><input type="text" id="saSiteLabel" value="Study Site" placeholder="Optional site label" /></div>
+            </div>
+            <div style="padding:6px; background:#fff; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:7px;">
+              <label style="font-size:10.5px; color:#1e40af; margin-bottom:4px;">Site Callout Typography (Font, Style &amp; Halo)</label>
+              <div class="grid-2 field">
+                <div>
+                  <select id="saLabelFont" title="Font Family" style="font-size:11px;">
+                    <option value="'Segoe UI', Arial, sans-serif" selected>Sans (Segoe / Arial)</option>
+                    <option value="Georgia, 'Times New Roman', serif">Serif (Georgia)</option>
+                    <option value="'Trebuchet MS', Verdana, sans-serif">Clean (Trebuchet)</option>
+                    <option value="'Palatino Linotype', 'Book Antiqua', serif">Atlas (Palatino)</option>
+                    <option value="'Consolas', 'Courier New', monospace">Tech (Monospace)</option>
+                  </select>
+                </div>
+                <div>
+                  <select id="saLabelWeight" title="Font Weight & Style" style="font-size:11px;">
+                    <option value="bold" selected>Bold</option>
+                    <option value="normal">Regular</option>
+                    <option value="italic">Italic</option>
+                    <option value="bold italic">Bold Italic</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid-2 field">
+                <div>
+                  <select id="saLabelHaloStyle" title="Halo / Badge Style" style="font-size:11px;">
+                    <option value="pill_accent" selected>Bordered Callout Box</option>
+                    <option value="pill_dark">Dark Ribbon Badge</option>
+                    <option value="halo_white">White Text Halo</option>
+                    <option value="halo_dark">Dark Text Halo (Satellite)</option>
+                    <option value="banner_tag">Stem Pointer Tag</option>
+                    <option value="plain">Minimal Plain Text</option>
+                  </select>
+                </div>
+                <div class="row" style="gap:4px;">
+                  <select id="saLabelSize" title="Font Size" style="font-size:11px; width:56%;">
+                    <option value="9">Small</option>
+                    <option value="11" selected>Std</option>
+                    <option value="13">Large</option>
+                    <option value="15">XL</option>
+                  </select>
+                  <select id="saLabelPosition" title="Placement" style="font-size:11px; width:44%;">
+                    <option value="above" selected>Top</option>
+                    <option value="below">Bot</option>
+                    <option value="right">Right</option>
+                    <option value="center">Ctr</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label>Ocean / Neighbor Annotation (Optional)</label>
+              <input type="text" id="saOceanLabel" value="" placeholder="e.g. Bay of Bengal / Pacific Ocean" />
+            </div>
+            <div class="grid-2 field">
+              <div>
+                <label>North Arrow Style</label>
+                <select id="saNorthStyle">
+                  <option value="split" selected>Classic Split Pointer</option>
+                  <option value="compass">Compass Rose</option>
+                  <option value="minimal">Minimal Arrow</option>
+                </select>
+              </div>
+              <div>
+                <label>Scale Bar Style</label>
+                <select id="saScaleStyle">
+                  <option value="alternating" selected>Alternating Bar</option>
+                  <option value="minimal">Minimal Line</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2 field">
+            <div>
+              <label>Scale Bar Units</label>
+              <select id="scaleUnit">
+                <option value="meters" selected>Meters (m)</option>
+                <option value="feet">Feet (ft)</option>
+                <option value="km">Kilometers (km)</option>
+              </select>
+            </div>
+            <div>
+              <label>Coordinate Format</label>
+              <select id="saCoordFormat">
+                <option value="dd" selected>Decimal (13.005°N)</option>
+                <option value="ddm">Deg-Min (13°00.3'N)</option>
+                <option value="dms">DMS (13°00'18"N)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2 field">
+            <div>
+              <label>Map Frame &amp; Lat/Lon Grid</label>
+              <select id="frameStyle">
+                <option value="border_grid" selected>AOI Border + Lat/Lon Grid</option>
+                <option value="grid">Outer Lat/Lon Grid</option>
+                <option value="border">Black AOI Border</option>
+                <option value="clean">Clean Edges</option>
+              </select>
+            </div>
+            <div>
+              <label>Footer &amp; Attribution</label>
+              <select id="footerMode">
+                <option value="all" selected>Dataset + Area + Credit</option>
+                <option value="area">Area + Credit</option>
+                <option value="data">Dataset + Credit</option>
+                <option value="copyright">Copyright Only</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- PERSISTENT 300 DPI EXPORT BAR AT BOTTOM OF STEP 3 -->
+        <div class="field" style="margin-top:10px; padding-top:8px; border-top:1px solid #cbd5e1;">
+          <div class="row" style="gap:5px; margin-bottom:5px;">
+            <select id="exportDpi" style="flex:1; font-size:11px;" title="Export Print Resolution">
+              <option value="150">150 DPI (Web / Fast)</option>
+              <option value="300" selected>300 DPI (Publication Print)</option>
+              <option value="450">450 DPI (Ultra-High Poster)</option>
+            </select>
+            <select id="downloadFormat" style="width:82px; flex-shrink:0; font-size:11px;">
+              <option value="png" selected>PNG</option>
+              <option value="jpg">JPG</option>
+              <option value="webp">WebP</option>
+            </select>
+          </div>
+          <div class="row" style="gap:5px;">
+            <button id="exportMapBtn" type="button">Export 300 DPI</button>
+            <button id="printPdfBtn" class="outline sm" type="button">PDF (300 DPI)</button>
+          </div>
+        </div>
+
+        <div class="field" id="terrainRawExportBox" style="margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1;">
+          <label>GIS &amp; Raw Data Export</label>
+          <div class="row">
+            <select id="rawExportSelect"></select>
+            <button id="rawDownloadBtn" class="outline sm" type="button">Download</button>
+          </div>
         </div>
       </div>
     </div>
 
     <div id="statusMsg" style="font-size:11.5px; color:#b91c1c; font-weight:600;"></div>
-    <div style="margin-top:auto; padding-top:4px; text-align:center; font-size:10.5px; color:#94a3b8; font-weight:600;">
-      TerraDrift · Version 1.0
+    <div style="margin-top:auto; padding-top:4px; text-align:center; font-size:10.5px; color:#64748b; font-weight:600;">
+      TerraDrift · Version 2.0
     </div>
   </div>
 
@@ -510,6 +897,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <script src="/study_area_map.js"></script>
   <script>
     const PLATE_W = 1400;
     const PLATE_H = 980;
@@ -552,6 +941,7 @@
     const drawnItems = new L.FeatureGroup().addTo(map);
     const bufferedAoiLayer = new L.FeatureGroup().addTo(map);
     const contourLabelLayer = new L.LayerGroup().addTo(map);
+    const contextPointsLayer = new L.FeatureGroup().addTo(map);
 
     const drawControl = new L.Control.Draw({
       position: 'topleft',
@@ -579,6 +969,58 @@
     let aoiOutlineImg = null;
     let activeImageOverlay = null;
     const tileCache = new Map();
+    let contextPointsData = { points: [], lines: [] };
+    let studyAreaState = {
+      boundaries: null,
+      boundaryKey: null,
+      aoiGeometry: null,
+      aoiBbox: null,
+      areaSqM: 0,
+      areaSqKm: 0,
+      customOverrides: { country: null, adm1: null, adm2: null },
+      customOverrideLabels: {}
+    };
+
+    function getCurrentAoiSignature() {
+      if (!activeGeometryForApi) return null;
+      return JSON.stringify(activeGeometryForApi) + '|' + String(activeBufferMeters);
+    }
+
+    function invalidateStudyAreaCache() {
+      studyAreaState.boundaries = null;
+      studyAreaState.boundaryKey = null;
+    }
+
+    function computeAoiBboxFallback(geom, bufferM) {
+      if (!geom) return null;
+      const pts = [];
+      function walk(obj) {
+        if (!Array.isArray(obj) || !obj.length) return;
+        if (typeof obj[0] === 'number' && obj.length >= 2) pts.push(obj);
+        else obj.forEach(walk);
+      }
+      if (geom.type === 'GeometryCollection') {
+        (geom.geometries || []).forEach((g) => walk(g.coordinates));
+      } else {
+        walk(geom.coordinates);
+      }
+      if (!pts.length) return null;
+      let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
+      pts.forEach(([x, y]) => {
+        if (x < xmin) xmin = x;
+        if (y < ymin) ymin = y;
+        if (x > xmax) xmax = x;
+        if (y > ymax) ymax = y;
+      });
+      if (geom.type === 'Point' || geom.type === 'MultiPoint' || geom.type === 'LineString' || geom.type === 'MultiLineString' || (xmax - xmin < 1e-6 && ymax - ymin < 1e-6)) {
+        const buf = Math.max(50, Math.min(25000, Number(bufferM) || 500));
+        const cy = (ymin + ymax) / 2;
+        const latDeg = buf / 111320;
+        const lonDeg = buf / (111320 * Math.max(0.2, Math.cos((cy * Math.PI) / 180)));
+        xmin -= lonDeg; xmax += lonDeg; ymin -= latDeg; ymax += latDeg;
+      }
+      return [xmin, ymin, xmax, ymax];
+    }
 
     function destinationPoint(lat, lon, distanceM, bearingDeg) {
       const R = 6371000;
@@ -842,6 +1284,7 @@
         document.getElementById('aoiSummary').textContent = 'AOI Ready: ' + label;
         document.getElementById('clearAoiBtn').style.display = 'inline-block';
         renderAoiMetrics(activeGeometryForApi, bufM);
+        invalidateStudyAreaCache();
       }
     }
 
@@ -859,6 +1302,7 @@
       bufferedAoiLayer.clearLayers();
       lastDrawnLayer = null;
       activeGeometryForApi = null;
+      invalidateStudyAreaCache();
       document.getElementById('aoiSummary').textContent = 'Draw a Polygon, Rectangle, Line, or Point on the map.';
       document.getElementById('clearAoiBtn').style.display = 'none';
       document.getElementById('aoiMetricsBox').style.display = 'none';
@@ -907,13 +1351,42 @@
       }
     });
 
+    function activateSidebarTab(num) {
+      [1, 2, 3].forEach((i) => {
+        document.getElementById(`sTab${i}Btn`).classList.toggle('active', i === num);
+        document.getElementById(`stepPane${i}`).classList.toggle('active', i === num);
+      });
+    }
+    [1, 2, 3].forEach((i) => {
+      document.getElementById(`sTab${i}Btn`).addEventListener('click', () => activateSidebarTab(i));
+    });
+    document.getElementById('goToStep2Btn').addEventListener('click', () => activateSidebarTab(2));
+
+    function activateStep3SubTab(name) {
+      const mapTabs = {
+        layout: ['subLayoutBtn', 'subPaneLayout'],
+        style: ['subStyleBtn', 'subPaneStyle'],
+        export: ['subExportBtn', 'subPaneExport'],
+      };
+      Object.keys(mapTabs).forEach((k) => {
+        const [btnId, paneId] = mapTabs[k];
+        document.getElementById(btnId).classList.toggle('active', k === name);
+        document.getElementById(paneId).classList.toggle('active', k === name);
+      });
+    }
+    document.getElementById('subLayoutBtn').addEventListener('click', () => activateStep3SubTab('layout'));
+    document.getElementById('subStyleBtn').addEventListener('click', () => activateStep3SubTab('style'));
+    document.getElementById('subExportBtn').addEventListener('click', () => activateStep3SubTab('export'));
+
     document.getElementById('aoiInputSource').addEventListener('change', (e) => {
       const src = e.target.value;
       const panel = document.getElementById('uploadPanel');
+      const bboxPanel = document.getElementById('customAoiBboxPanel');
       const csvWrap = document.getElementById('csvModeWrap');
       const lbl = document.getElementById('uploadLabel');
       const inp = document.getElementById('aoiFileUpload');
-      panel.style.display = src === 'draw' ? 'none' : 'block';
+      bboxPanel.style.display = src === 'coords' ? 'block' : 'none';
+      panel.style.display = (src === 'draw' || src === 'coords') ? 'none' : 'block';
       csvWrap.style.display = src === 'csv' ? 'block' : 'none';
       const acceptMap = {
         geojson: ['.geojson,.json', 'Select GeoJSON File (.geojson, .json)'],
@@ -925,6 +1398,49 @@
         inp.accept = acceptMap[src][0];
         lbl.textContent = acceptMap[src][1];
       }
+    });
+
+    document.getElementById('applyCustomAoiBtn').addEventListener('click', () => {
+      const raw = document.getElementById('customAoiCoordsInput').value.trim();
+      const nums = raw.split(/[,\s;]+/).filter(Boolean).map(Number);
+      document.getElementById('statusMsg').textContent = '';
+      if (nums.some((n) => !Number.isFinite(n)) || (nums.length !== 2 && nums.length !== 4)) {
+        document.getElementById('statusMsg').textContent = 'Enter either "lat, lon" or "minLat, minLon, maxLat, maxLon".';
+        return;
+      }
+      let geom;
+      if (nums.length === 2) {
+        const [lat, lon] = nums;
+        geom = { type: 'Point', coordinates: [Number(lon.toFixed(6)), Number(lat.toFixed(6))] };
+      } else {
+        const minLat = Math.min(nums[0], nums[2]), maxLat = Math.max(nums[0], nums[2]);
+        const minLon = Math.min(nums[1], nums[3]), maxLon = Math.max(nums[1], nums[3]);
+        geom = {
+          type: 'Polygon',
+          coordinates: [[[minLon, minLat], [maxLon, minLat], [maxLon, maxLat], [minLon, maxLat], [minLon, minLat]]]
+        };
+      }
+      drawnItems.clearLayers();
+      bufferedAoiLayer.clearLayers();
+      lastDrawnLayer = null;
+      activeGeometryForApi = geom;
+      const gjLayer = L.geoJSON(geom, { style: { color: '#00E5FF', weight: 2.5 } }).addTo(drawnItems);
+      previewBufferIfPointOrLine(geom);
+      const fitTarget = bufferedAoiLayer.getLayers().length ? bufferedAoiLayer : gjLayer;
+      if (fitTarget.getBounds().isValid()) map.fitBounds(fitTarget.getBounds());
+      document.getElementById('aoiSummary').textContent = `AOI Ready: Custom ${geom.type} AOI`;
+      document.getElementById('clearAoiBtn').style.display = 'inline-block';
+      renderAoiMetrics(geom, activeBufferMeters);
+      invalidateStudyAreaCache();
+    });
+
+    document.getElementById('customAoiName').addEventListener('input', () => {
+      const val = document.getElementById('customAoiName').value.trim();
+      if (val) {
+        document.getElementById('saSiteLabel').value = val;
+        document.getElementById('saAoiTitle').value = val.toUpperCase();
+      }
+      renderPlate();
     });
 
     function arrayBufferToBase64(buffer) {
@@ -970,6 +1486,7 @@
           document.getElementById('aoiSummary').textContent = `AOI Ready: ${json.summary}`;
           document.getElementById('clearAoiBtn').style.display = 'inline-block';
           renderAoiMetrics(json.geometry, activeBufferMeters);
+          invalidateStudyAreaCache();
         } catch (err) {
           activeGeometryForApi = null;
           document.getElementById('aoiSummary').textContent = 'Upload Error: ' + err.message;
@@ -1069,12 +1586,14 @@
         if (!json.ok) throw new Error(json.error || 'Processing failed');
 
         state = json.data;
+        state.hasDem = true;
         const gridTxt = `${state.analysisGridM}m × ${state.analysisGridM}m`;
         document.getElementById('st1').textContent = `✔ 1. Clipped to AOI (${state.areaSqKm} sq.km)`;
         document.getElementById('st2').textContent = `✔ 2. Spatial grid: ${gridTxt}`;
         document.getElementById('st3').textContent = `✔ 3. Slope & ${state.contourCount} contours (${state.interval}m interval)`;
         document.getElementById('st4').textContent = '✔ 4. Ready in Interactive Map & Layout Design!';
 
+        document.getElementById('step3EmptyHint').style.display = 'none';
         document.getElementById('resultsBox').style.display = 'block';
         document.getElementById('thumbSlope').src = state.slopeUrl;
         document.getElementById('thumbElev').src = state.elevUrl;
@@ -1101,6 +1620,8 @@
 
         updateInteractiveOverlay();
         populateDownloads();
+        syncLayoutModeUI();
+        activateSidebarTab(3);
         renderPlate();
       } catch (err) {
         clearTimeout(t1);
@@ -1108,8 +1629,247 @@
         statusMsg.textContent = 'Error: ' + err.message;
       } finally {
         runBtn.disabled = false;
-        runBtn.textContent = 'Generate';
+        runBtn.textContent = 'Generate Terrain + Publication Map';
       }
+    });
+
+    function syncLayoutModeUI() {
+      const layout = document.getElementById('plateLayout').value;
+      const isStudyArea = layout === 'study_area';
+      const hasDem = Boolean(state && state.hasDem);
+
+      document.getElementById('terrainPreviewGrid').style.display = isStudyArea ? 'none' : 'grid';
+      document.getElementById('titlePresetWrap').style.display = isStudyArea ? 'none' : 'block';
+      document.getElementById('saTitlePresetWrap').style.display = isStudyArea ? 'block' : 'none';
+      document.getElementById('terrainContourRow').style.display = isStudyArea ? 'none' : 'grid';
+      document.getElementById('terrainLayerModeField').style.display = isStudyArea ? 'none' : 'block';
+      document.getElementById('studyAreaLayoutGroup').style.display = isStudyArea ? 'block' : 'none';
+      document.getElementById('studyAreaStyleGroup').style.display = isStudyArea ? 'block' : 'none';
+      document.getElementById('studyAreaLabelsGroup').style.display = isStudyArea ? 'block' : 'none';
+      document.getElementById('terrainRawExportBox').style.display = hasDem ? 'block' : 'none';
+
+      const customBox = document.getElementById('customTitleFields');
+      const dualRow = document.getElementById('dualPanelTitleRow');
+      if (isStudyArea) {
+        customBox.style.display = 'block';
+        dualRow.style.display = 'none';
+      } else {
+        dualRow.style.display = 'grid';
+        customBox.style.display = document.getElementById('titlePreset').value === 'custom' ? 'block' : 'none';
+      }
+
+      const saPreset = document.getElementById('saLayoutPreset').value;
+      document.getElementById('saCornerOptions').style.display = saPreset === 'main_corner_inset' ? 'grid' : 'none';
+      document.getElementById('saDemOverlayWrap').style.display = hasDem ? 'block' : 'none';
+    }
+
+    function applyStudyAreaTitlePreset() {
+      const preset = document.getElementById('saTitlePreset').value;
+      if (preset === 'custom') return;
+      const bData = studyAreaState.boundaries;
+      const cName = (bData && bData.country && bData.country.name) ? bData.country.name : '';
+      const adm1Name = (bData && bData.adm1 && bData.adm1.name) ? bData.adm1.name : '';
+      const adm2Name = (bData && bData.adm2 && bData.adm2.name) ? bData.adm2.name : '';
+      const customSite = document.getElementById('customAoiName').value.trim();
+      const locParts = [customSite || adm2Name, adm1Name, cName].filter(Boolean);
+      const locSuffix = locParts.length ? ` — ${locParts.join(', ').toUpperCase()}` : '';
+      const prefixMap = {
+        loc_map: 'STUDY AREA LOCATION MAP',
+        physio: 'PHYSIOGRAPHIC & ADMINISTRATIVE CONTEXT',
+        regional: 'REGIONAL SETTING & STUDY SITE',
+        coastal: 'COASTAL & WATERSHED STUDY AREA',
+      };
+      document.getElementById('mainBannerTitle').value = (prefixMap[preset] || 'STUDY AREA LOCATION MAP') + locSuffix;
+    }
+
+    function autoPopulateStudyAreaTitles(bData) {
+      if (!bData) return;
+      const cName = (bData.country && bData.country.name) ? bData.country.name : 'Country';
+      const adm1Name = (bData.adm1 && bData.adm1.name) ? bData.adm1.name : '';
+      const adm2Name = (bData.adm2 && bData.adm2.name) ? bData.adm2.name : '';
+      const customSite = document.getElementById('customAoiName').value.trim();
+
+      document.getElementById('saCountryTitle').value = cName.toUpperCase();
+      if (adm1Name && adm2Name) {
+        document.getElementById('saRegionTitle').value = `${adm1Name} (${adm2Name})`.toUpperCase();
+      } else if (adm1Name) {
+        document.getElementById('saRegionTitle').value = adm1Name.toUpperCase();
+      } else {
+        document.getElementById('saRegionTitle').value = `${cName} Region`.toUpperCase();
+      }
+
+      const siteTitle = customSite || (adm2Name ? `${adm2Name} Study Site` : (adm1Name ? `${adm1Name} Study Site` : 'Study Area'));
+      document.getElementById('saAoiTitle').value = siteTitle.toUpperCase();
+      if (!document.getElementById('saSiteLabel').value.trim() || document.getElementById('saSiteLabel').value === 'Study Site') {
+        document.getElementById('saSiteLabel').value = customSite || adm2Name || adm1Name || 'Study Site';
+      }
+      applyStudyAreaTitlePreset();
+    }
+
+    async function fetchStudyAreaBoundaries(forceRefresh = false) {
+      if (!activeGeometryForApi) {
+        throw new Error('Draw or upload an Area of Interest (AOI) first!');
+      }
+      const sig = getCurrentAoiSignature();
+      if (!forceRefresh && studyAreaState.boundaries && studyAreaState.boundaryKey === sig) {
+        return studyAreaState.boundaries;
+      }
+
+      const res = await fetch('/api/study-area-boundaries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          geometry: activeGeometryForApi,
+          bufferMeters: activeBufferMeters
+        })
+      });
+      const text = await res.text();
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch (_) {
+        throw new Error(`Boundary service returned HTTP ${res.status}: ${text.slice(0, 160)}`);
+      }
+      if (!json.ok) throw new Error(json.error || 'Could not resolve study area boundaries');
+
+      const m = computeGeometryMetrics(activeGeometryForApi, activeBufferMeters);
+      studyAreaState.boundaries = json.data;
+      studyAreaState.boundaryKey = sig;
+      studyAreaState.aoiGeometry = activeGeometryForApi;
+      studyAreaState.aoiBbox = json.data.aoiBbox || computeAoiBboxFallback(activeGeometryForApi, activeBufferMeters);
+      studyAreaState.areaSqM = m.areaSqM;
+      studyAreaState.areaSqKm = Number((m.areaSqM / 1e6).toFixed(2));
+
+      autoPopulateStudyAreaTitles(json.data);
+      if (window.StudyAreaMap && typeof window.StudyAreaMap.ensureWorldAtlasLoaded === 'function') {
+        window.StudyAreaMap.ensureWorldAtlasLoaded(() => renderPlate());
+      }
+      return json.data;
+    }
+
+    document.getElementById('runStudyAreaOnlyBtn').addEventListener('click', async () => {
+      if (!activeGeometryForApi) {
+        alert('Draw or upload an Area of Interest (AOI) first!');
+        return;
+      }
+      const btn = document.getElementById('runStudyAreaOnlyBtn');
+      const statusMsg = document.getElementById('statusMsg');
+      statusMsg.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Resolving Boundaries...';
+
+      try {
+        const bData = await fetchStudyAreaBoundaries(true);
+        document.getElementById('step3EmptyHint').style.display = 'none';
+        document.getElementById('resultsBox').style.display = 'block';
+        document.getElementById('plateLayout').value = 'study_area';
+        syncLayoutModeUI();
+        activateSidebarTab(3);
+        activateStep3SubTab('layout');
+
+        const locParts = [
+          bData.adm2 && bData.adm2.name,
+          bData.adm1 && bData.adm1.name,
+          bData.country && bData.country.name
+        ].filter(Boolean);
+        document.getElementById('topMetaInfo').textContent =
+          `${studyAreaState.areaSqKm} sq.km · Study Area Map (${locParts.join(', ') || 'AOI'})`;
+        if (bData.warnings && bData.warnings.length) {
+          statusMsg.textContent = 'Note: ' + bData.warnings[0];
+        }
+
+        tabPlateBtn.click();
+        renderPlate();
+      } catch (err) {
+        statusMsg.textContent = 'Error: ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate Study Area Map Only (Skip DEM)';
+      }
+    });
+
+    document.getElementById('contextPointsUpload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const statusEl = document.getElementById('contextPtsStatus');
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const contentBase64 = arrayBufferToBase64(ev.target.result);
+          const res = await fetch('/api/parse-context-points', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: file.name, contentBase64 })
+          });
+          const json = await res.json();
+          if (!json.ok) throw new Error(json.error || 'Could not parse context points');
+
+          contextPointsData = json.data || { points: [], lines: [] };
+          contextPointsLayer.clearLayers();
+          (contextPointsData.points || []).forEach((pt) => {
+            L.circleMarker([pt.lat, pt.lon], {
+              radius: 5, color: '#0f172a', weight: 1.5, fillColor: '#f59e0b', fillOpacity: 0.95
+            }).bindTooltip(pt.name || 'Point', { permanent: false }).addTo(contextPointsLayer);
+          });
+          (contextPointsData.lines || []).forEach((ln) => {
+            L.polyline(ln.coords.map((c) => [c[1], c[0]]), { color: '#f59e0b', weight: 2.5, dashArray: '4,3' }).addTo(contextPointsLayer);
+          });
+          document.getElementById('clearContextPtsBtn').style.display = 'inline-block';
+          statusEl.textContent = `Loaded ${(contextPointsData.points || []).length} pts, ${(contextPointsData.lines || []).length} lines (${json.summary})`;
+          renderPlate();
+        } catch (err) {
+          statusEl.textContent = 'Error: ' + err.message;
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    document.getElementById('clearContextPtsBtn').addEventListener('click', () => {
+      contextPointsData = { points: [], lines: [] };
+      contextPointsLayer.clearLayers();
+      document.getElementById('contextPointsUpload').value = '';
+      document.getElementById('clearContextPtsBtn').style.display = 'none';
+      document.getElementById('contextPtsStatus').textContent = '';
+      renderPlate();
+    });
+
+    document.getElementById('saCustomBoundaryUpload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const statusEl = document.getElementById('saOverrideStatus');
+      const level = document.getElementById('saOverrideLevel').value;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const contentBase64 = arrayBufferToBase64(ev.target.result);
+          const res = await fetch('/api/parse-boundary-override', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: file.name, contentBase64 })
+          });
+          const json = await res.json();
+          if (!json.ok) throw new Error(json.error || 'Could not parse boundary override');
+
+          studyAreaState.customOverrides[level] = json.featureCollection;
+          studyAreaState.customOverrideLabels[level] = json.summary;
+          document.getElementById('saClearOverrideBtn').style.display = 'inline-block';
+          const cnt = (json.featureCollection.features || []).length;
+          statusEl.textContent = `Override active (${level.toUpperCase()}): ${cnt} feature(s) from ${json.summary}`;
+          renderPlate();
+        } catch (err) {
+          statusEl.textContent = 'Error: ' + err.message;
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    document.getElementById('saClearOverrideBtn').addEventListener('click', () => {
+      studyAreaState.customOverrides = { country: null, adm1: null, adm2: null };
+      studyAreaState.customOverrideLabels = {};
+      document.getElementById('saCustomBoundaryUpload').value = '';
+      document.getElementById('saClearOverrideBtn').style.display = 'none';
+      document.getElementById('saOverrideStatus').textContent = '';
+      renderPlate();
     });
 
     document.getElementById('cardSlope').addEventListener('click', () => {
@@ -1223,7 +1983,7 @@
 
     // LAYOUT DESIGN CANVAS ENGINE
     const canvas = document.getElementById('mapCanvas');
-    const ctx = canvas.getContext('2d');
+    let ctx = canvas.getContext('2d');
 
     function loadCorsImage(url) {
       return new Promise((resolve) => {
@@ -1288,16 +2048,27 @@
               const py1 = oy + ((ty + 1 - fyMin) / (fyMax - fyMin)) * dh;
               ctx.drawImage(entry.img, px0, py0, px1 - px0 + 0.6, py1 - py0 + 0.6);
             } else if (!entry) {
-              const record = { loading: true, img: null };
+              const record = { loading: true, img: null, retries: 0 };
               tileCache.set(url, record);
-              const tImg = new Image();
-              tImg.onload = () => {
-                record.loading = false;
-                record.img = tImg;
-                renderPlate();
+              const loadTile = () => {
+                const tImg = new Image();
+                tImg.crossOrigin = 'anonymous';
+                tImg.onload = () => {
+                  record.loading = false;
+                  record.img = tImg;
+                  renderPlate();
+                };
+                tImg.onerror = () => {
+                  if (record.retries < 2) {
+                    record.retries += 1;
+                    setTimeout(loadTile, 450 * record.retries);
+                  } else {
+                    record.loading = false;
+                  }
+                };
+                tImg.src = record.retries ? `${url}?r=${record.retries}` : url;
               };
-              tImg.onerror = () => { record.loading = false; };
-              tImg.src = url;
+              loadTile();
             }
           }
         }
@@ -1536,9 +2307,34 @@
       ctx.restore();
     }
 
+    function formatGeoCoordGlobal(val, isLat, fmt, spanDeg) {
+      const hemi = isLat ? (val >= 0 ? 'N' : 'S') : (val >= 0 ? 'E' : 'W');
+      const absVal = Math.abs(val);
+      const mode = fmt || 'dd';
+      if (mode === 'dms') {
+        const deg = Math.floor(absVal);
+        const minFull = (absVal - deg) * 60;
+        const min = Math.floor(minFull);
+        const sec = Math.round((minFull - min) * 60);
+        const sFix = sec === 60 ? 0 : sec;
+        const mFix = sec === 60 ? min + 1 : min;
+        return `${deg}°${String(mFix).padStart(2, '0')}'${String(sFix).padStart(2, '0')}"${hemi}`;
+      }
+      if (mode === 'ddm') {
+        const deg = Math.floor(absVal);
+        const min = (absVal - deg) * 60;
+        return `${deg}°${min.toFixed(spanDeg && spanDeg > 2 ? 1 : 2)}'${hemi}`;
+      }
+      const dec = spanDeg && spanDeg > 10 ? 1 : (spanDeg && spanDeg > 1 ? 2 : (spanDeg && spanDeg > 0.1 ? 3 : 4));
+      return `${absVal.toFixed(dec)}°${hemi}`;
+    }
+
     // Outer Coordinate Grid: ALL Lat & Lon labels strictly OUTSIDE the map box (ox, oy, dw, dh)
     function drawOuterPanelGrid(ox, oy, dw, dh, bbox) {
       const [xmin, ymin, xmax, ymax] = bbox;
+      const coordFmt = (document.getElementById('saCoordFormat') && document.getElementById('saCoordFormat').value) || 'dd';
+      const lonSpan = Math.abs(xmax - xmin);
+      const latSpan = Math.abs(ymax - ymin);
       ctx.save();
 
       // Subtle interior grid lines
@@ -1563,8 +2359,8 @@
         const frac = i / 4;
         const gx = ox + frac * dw;
         const gy = oy + frac * dh;
-        const lonVal = (xmin + frac * (xmax - xmin)).toFixed(4);
-        const latVal = (ymax - frac * (ymax - ymin)).toFixed(4);
+        const lonLbl = formatGeoCoordGlobal(xmin + frac * (xmax - xmin), false, coordFmt, lonSpan);
+        const latLbl = formatGeoCoordGlobal(ymax - frac * (ymax - ymin), true, coordFmt, latSpan);
 
         // Short tick marks outside border
         ctx.beginPath();
@@ -1577,9 +2373,9 @@
         // Longitude labels strictly ABOVE and BELOW map box
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        ctx.fillText(`${lonVal}°E`, gx, oy - 6);
+        ctx.fillText(lonLbl, gx, oy - 6);
         ctx.textBaseline = 'top';
-        ctx.fillText(`${lonVal}°E`, gx, oy + dh + 6);
+        ctx.fillText(lonLbl, gx, oy + dh + 6);
 
         // Latitude labels rotated vertically strictly LEFT and RIGHT of map box
         ctx.save();
@@ -1587,7 +2383,7 @@
         ctx.rotate(-Math.PI / 2);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        ctx.fillText(`${latVal}°N`, 0, 0);
+        ctx.fillText(latLbl, 0, 0);
         ctx.restore();
 
         ctx.save();
@@ -1595,7 +2391,7 @@
         ctx.rotate(-Math.PI / 2);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText(`${latVal}°N`, 0, 0);
+        ctx.fillText(latLbl, 0, 0);
         ctx.restore();
       }
       ctx.restore();
@@ -1666,23 +2462,107 @@
       drawReferenceScaleBar(x + w - 20, footerBottom, state.bbox, drawW, scaleUnit);
     }
 
-    function renderPlate() {
-      ctx.setTransform(PLATE_SCALE, 0, 0, PLATE_SCALE, 0, 0);
+    function renderPlate(overrideScale) {
+      const sFactor = typeof overrideScale === 'number' && overrideScale > 0 ? overrideScale : PLATE_SCALE;
+      ctx.setTransform(sFactor, 0, 0, sFactor, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, PLATE_W, PLATE_H);
 
-      if (!state) {
+      const layout = document.getElementById('plateLayout').value;
+      const hasStudyArea = Boolean(studyAreaState.boundaries || (activeGeometryForApi && layout === 'study_area'));
+
+      if (!state && !hasStudyArea) {
         ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 2;
         ctx.strokeRect(20, 20, PLATE_W - 40, PLATE_H - 40);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#64748b';
         ctx.font = '16px Segoe UI, Arial';
-        ctx.fillText('Draw or upload an AOI on Tab 1 and click "Generate" to build your Layout Design.', PLATE_W / 2, PLATE_H / 2);
+        ctx.fillText('Draw or upload an AOI on Tab 1 and click "Generate" or "Generate Study Area Map Only" to build your Layout Design.', PLATE_W / 2, PLATE_H / 2);
         return;
       }
 
-      const layout = document.getElementById('plateLayout').value;
+      if (layout === 'study_area') {
+        if (window.StudyAreaMap && typeof window.StudyAreaMap.renderStudyAreaPlate === 'function') {
+          const padPct = Math.max(5, Math.min(65, Number(document.getElementById('saPaddingNum').value) || 30));
+          const opVal = Number(document.getElementById('overlayOpacityNum').value);
+          const overlayOpacity = Number.isFinite(opVal) ? Math.max(0, Math.min(1, opVal / 100)) : 0.88;
+          const demLayerKey = document.getElementById('saOverlayDemLayer').value;
+          const demRasterMap = { elev: elevImg, elevClean: elevCleanImg, slope: slopeImg };
+          const measureUnit = document.getElementById('measureUnit').value;
+          const areaSqM = (state && (state.areaSqM || state.areaSqKm * 1e6)) || studyAreaState.areaSqM || 0;
+          const aoiGeometry = studyAreaState.aoiGeometry || activeGeometryForApi;
+          const aoiBbox = studyAreaState.aoiBbox || (state && state.bbox) || computeAoiBboxFallback(aoiGeometry, activeBufferMeters);
+
+          window.StudyAreaMap.renderStudyAreaPlate(ctx, {
+            plateW: PLATE_W,
+            plateH: PLATE_H,
+            boundaries: studyAreaState.boundaries,
+            customOverrides: studyAreaState.customOverrides,
+            customOverrideLabels: studyAreaState.customOverrideLabels,
+            aoiGeometry,
+            aoiBbox,
+            bufferMeters: activeBufferMeters,
+            areaStr: formatAreaByUnit(areaSqM, measureUnit),
+            contextPoints: contextPointsData,
+            demState: state && state.hasDem ? state : null,
+            demRasterImg: demRasterMap[demLayerKey] || elevImg,
+            demLayerKey,
+            overlayDem: Boolean(state && state.hasDem && document.getElementById('saOverlayDemToggle').checked),
+            overlayOpacity,
+            preset: document.getElementById('saLayoutPreset').value,
+            cornerLevels: document.getElementById('saCornerLevels').value,
+            cornerPos: document.getElementById('saCornerPos').value,
+            mainBanner: document.getElementById('mainBannerTitle').value.trim(),
+            organization: document.getElementById('mapAuthor').value.trim(),
+            countryTitle: document.getElementById('saCountryTitle').value.trim(),
+            regionTitle: document.getElementById('saRegionTitle').value.trim(),
+            aoiTitle: document.getElementById('saAoiTitle').value.trim(),
+            siteLabel: document.getElementById('saSiteLabel').value.trim(),
+            oceanLabel: document.getElementById('saOceanLabel').value.trim(),
+            paddingFrac: padPct / 100,
+            indicatorStyle: document.getElementById('saIndicatorStyle').value,
+            countryColor: document.getElementById('saColorCountry').value || '#dc2626',
+            regionColor: document.getElementById('saColorRegion').value || '#dc2626',
+            highlightColor: document.getElementById('saHighlightColor').value || '#dc2626',
+            siteMarkerStyle: document.getElementById('saSiteMarkerStyle').value,
+            siteMarkerSize: Number(document.getElementById('saSiteMarkerSize').value) || 1.0,
+            aoiFillMode: document.getElementById('saAoiFillMode').value,
+            mapTheme: document.getElementById('saMapTheme').value,
+            showAoiAllPanels: document.getElementById('saShowAoiAllPanels').checked,
+            showInsetGrid: document.getElementById('saShowInsetGrid').checked,
+            coordFormat: document.getElementById('saCoordFormat').value,
+            labelFont: document.getElementById('saLabelFont').value,
+            labelWeight: document.getElementById('saLabelWeight').value,
+            labelSize: Number(document.getElementById('saLabelSize').value) || 11,
+            labelHaloStyle: document.getElementById('saLabelHaloStyle').value,
+            labelPosition: document.getElementById('saLabelPosition').value,
+            leaderMode: document.getElementById('saLeaderMode').value,
+            northStyle: document.getElementById('saNorthStyle').value,
+            scaleStyle: document.getElementById('saScaleStyle').value,
+            basemapStyle: document.getElementById('basemapStyle').value,
+            scaleUnit: document.getElementById('scaleUnit').value,
+            frameStyle: document.getElementById('frameStyle').value,
+            footerMode: document.getElementById('footerMode').value,
+          }, {
+            drawBasemapTilesOnPanel,
+            projectLonLatToCanvas,
+            latToMercY,
+            haversineMeters,
+            drawCompactNorthArrow,
+            drawReferenceScaleBar,
+            bufferPointToRing,
+            bufferLinePreviewRings,
+            formatGeoCoord: formatGeoCoordGlobal,
+            requestRedraw: () => renderPlate()
+          });
+        }
+        return;
+      }
+
+      if (!state) return;
       const basemapStyle = document.getElementById('basemapStyle').value;
       const opVal = Number(document.getElementById('overlayOpacityNum').value);
       const overlayOpacity = Number.isFinite(opVal) ? Math.max(0, Math.min(1, opVal / 100)) : 0.88;
@@ -1789,7 +2669,7 @@
       ctx.font = 'bold 10.5px Segoe UI, Arial';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
-      ctx.fillText('© 2026 TerraDrift', PLATE_W - sidePad - 2, PLATE_H - 7);
+      ctx.fillText('© 2026 TerraDrift v2.0', PLATE_W - sidePad - 2, PLATE_H - 7);
     }
 
     const tabMapBtn = document.getElementById('tabMapBtn');
@@ -1828,18 +2708,182 @@
 
     ['plateLayout', 'footerMode', 'contourStyle', 'labelMode', 'scaleUnit', 'frameStyle', 'mainBannerTitle', 'leftPanelTitle', 'rightPanelTitle', 'mapAuthor'].forEach((id) => {
       document.getElementById(id).addEventListener('input', () => { updateInteractiveOverlay(); renderPlate(); });
-      document.getElementById(id).addEventListener('change', () => { updateInteractiveOverlay(); renderPlate(); });
+      document.getElementById(id).addEventListener('change', async () => {
+        if (id === 'plateLayout') {
+          syncLayoutModeUI();
+          if (document.getElementById('plateLayout').value === 'study_area' && activeGeometryForApi) {
+            try {
+              await fetchStudyAreaBoundaries(false);
+            } catch (err) {
+              document.getElementById('statusMsg').textContent = 'Error: ' + err.message;
+            }
+          }
+        }
+        updateInteractiveOverlay();
+        renderPlate();
+      });
     });
+
+    const saPadRange = document.getElementById('saPaddingRange');
+    const saPadNum = document.getElementById('saPaddingNum');
+    const saPadPreset = document.getElementById('saPaddingPreset');
+    saPadPreset.addEventListener('change', () => {
+      if (saPadPreset.value !== 'custom') {
+        saPadRange.value = saPadPreset.value;
+        saPadNum.value = saPadPreset.value;
+        renderPlate();
+      }
+    });
+    saPadRange.addEventListener('input', () => {
+      saPadNum.value = saPadRange.value;
+      saPadPreset.value = ['15', '30', '45', '60'].includes(String(saPadRange.value)) ? String(saPadRange.value) : 'custom';
+      renderPlate();
+    });
+    saPadNum.addEventListener('input', () => {
+      const val = Math.max(5, Math.min(65, Number(saPadNum.value) || 30));
+      saPadRange.value = val;
+      saPadPreset.value = ['15', '30', '45', '60'].includes(String(val)) ? String(val) : 'custom';
+      renderPlate();
+    });
+
+    const COLOR_HARMONIES = {
+      crimson_trio: ['#dc2626', '#dc2626', '#dc2626'],
+      navy_teal: ['#1e3a8a', '#0f766e', '#dc2626'],
+      amber_earth: ['#b45309', '#c2410c', '#dc2626'],
+      emerald_gold: ['#166534', '#047857', '#d97706'],
+      indigo_rose: ['#4338ca', '#1d4ed8', '#e11d48'],
+      charcoal_red: ['#334155', '#0f172a', '#dc2626'],
+    };
+    const saColorPreset = document.getElementById('saColorPreset');
+    const saColorCountry = document.getElementById('saColorCountry');
+    const saColorRegion = document.getElementById('saColorRegion');
+    const saColorPicker = document.getElementById('saHighlightColor');
+
+    saColorPreset.addEventListener('change', () => {
+      const cols = COLOR_HARMONIES[saColorPreset.value];
+      if (cols) {
+        saColorCountry.value = cols[0];
+        saColorRegion.value = cols[1];
+        saColorPicker.value = cols[2];
+        renderPlate();
+      }
+    });
+    [saColorCountry, saColorRegion, saColorPicker].forEach((inp) => {
+      inp.addEventListener('input', () => {
+        saColorPreset.value = 'custom';
+        renderPlate();
+      });
+    });
+
+    document.getElementById('saTitlePreset').addEventListener('change', () => {
+      applyStudyAreaTitlePreset();
+      renderPlate();
+    });
+
+    document.getElementById('exportDpi').addEventListener('change', () => {
+      const dpi = document.getElementById('exportDpi').value;
+      document.getElementById('exportMapBtn').textContent = `Export ${dpi} DPI`;
+      document.getElementById('printPdfBtn').textContent = `PDF (${dpi} DPI)`;
+    });
+
+    [
+      'saLayoutPreset', 'saCornerLevels', 'saCornerPos', 'saCountryTitle', 'saRegionTitle',
+      'saAoiTitle', 'saSiteLabel', 'saOceanLabel', 'saIndicatorStyle', 'saSiteMarkerStyle',
+      'saSiteMarkerSize', 'saAoiFillMode', 'saMapTheme', 'saShowAoiAllPanels', 'saShowInsetGrid',
+      'saCoordFormat', 'saLabelFont', 'saLabelWeight', 'saLabelSize', 'saLabelHaloStyle',
+      'saLabelPosition', 'saLeaderMode', 'saNorthStyle', 'saScaleStyle', 'saOverlayDemToggle',
+      'saOverlayDemLayer', 'saOverrideLevel'
+    ].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => { syncLayoutModeUI(); renderPlate(); });
+      document.getElementById(id).addEventListener('change', () => { syncLayoutModeUI(); renderPlate(); });
+    });
+
+    function crc32Bytes(u8) {
+      let crc = 0xffffffff;
+      for (let i = 0; i < u8.length; i++) {
+        crc ^= u8[i];
+        for (let b = 0; b < 8; b++) {
+          crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+        }
+      }
+      return (crc ^ 0xffffffff) >>> 0;
+    }
+
+    function injectPngDpi(pngBytes, dpi) {
+      // Standard PNG signature (8 bytes) + IHDR chunk (25 bytes) = offset 33
+      if (pngBytes.length < 33 || pngBytes[0] !== 0x89 || pngBytes[1] !== 0x50) return pngBytes;
+      const ppm = Math.round(dpi / 0.0254); // 300 DPI => 11811 px/m
+      const chunk = new Uint8Array(21);
+      const dv = new DataView(chunk.buffer);
+      dv.setUint32(0, 9, false); // length
+      chunk[4] = 0x70; chunk[5] = 0x48; chunk[6] = 0x59; chunk[7] = 0x73; // pHYs
+      dv.setUint32(8, ppm, false);
+      dv.setUint32(12, ppm, false);
+      chunk[16] = 1; // meters
+      dv.setUint32(17, crc32Bytes(chunk.subarray(4, 17)), false);
+
+      const out = new Uint8Array(pngBytes.length + chunk.length);
+      out.set(pngBytes.subarray(0, 33), 0);
+      out.set(chunk, 33);
+      out.set(pngBytes.subarray(33), 33 + chunk.length);
+      return out;
+    }
+
+    function injectJpegDpi(jpgBytes, dpi) {
+      if (jpgBytes.length > 20 && jpgBytes[0] === 0xff && jpgBytes[1] === 0xd8 && jpgBytes[2] === 0xff && jpgBytes[3] === 0xe0) {
+        if (jpgBytes[6] === 0x4a && jpgBytes[7] === 0x46 && jpgBytes[8] === 0x49 && jpgBytes[9] === 0x46) {
+          const out = new Uint8Array(jpgBytes);
+          out[13] = 1; // inches
+          out[14] = (dpi >> 8) & 0xff;
+          out[15] = dpi & 0xff;
+          out[16] = (dpi >> 8) & 0xff;
+          out[17] = dpi & 0xff;
+          return out;
+        }
+      }
+      return jpgBytes;
+    }
+
+    function renderHighResExportCanvas(dpi) {
+      // Standard A4 Landscape: 11.693 in x 8.268 in -> 300 DPI ~ 3500 x 2450 px (scale 2.5 on 1400x980)
+      const scaleMap = { 150: 1.25, 300: 2.5, 450: 3.75 };
+      const s = scaleMap[dpi] || 2.5;
+      const off = document.createElement('canvas');
+      off.width = Math.round(PLATE_W * s);
+      off.height = Math.round(PLATE_H * s);
+      const offCtx = off.getContext('2d');
+      const prevCtx = ctx;
+      ctx = offCtx;
+      try {
+        renderPlate(s);
+      } finally {
+        ctx = prevCtx;
+      }
+      return off;
+    }
 
     document.getElementById('exportMapBtn').addEventListener('click', () => {
       renderPlate();
+      const dpi = Number(document.getElementById('exportDpi').value) || 300;
       const fmt = document.getElementById('downloadFormat').value;
-      const mime = fmt === 'jpg' ? 'image/jpeg' : 'image/png';
-      const ext = fmt === 'jpg' ? 'jpg' : 'png';
-      canvas.toBlob((blob) => {
+      const isSA = document.getElementById('plateLayout').value === 'study_area';
+      const baseName = isSA ? `TerraDrift_Study_Area_Map_${dpi}dpi` : `TerraDrift_Slope_Elevation_Map_${dpi}dpi`;
+      const exportCanvas = renderHighResExportCanvas(dpi);
+
+      const mime = fmt === 'jpg' ? 'image/jpeg' : (fmt === 'webp' ? 'image/webp' : 'image/png');
+      exportCanvas.toBlob(async (blob) => {
+        if (!blob) return;
+        let finalBlob = blob;
+        if (fmt === 'png') {
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          finalBlob = new Blob([injectPngDpi(buf, dpi)], { type: 'image/png' });
+        } else if (fmt === 'jpg') {
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          finalBlob = new Blob([injectJpegDpi(buf, dpi)], { type: 'image/jpeg' });
+        }
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `TerraDrift_Slope_Elevation_Map.${ext}`;
+        a.href = URL.createObjectURL(finalBlob);
+        a.download = `${baseName}.${fmt}`;
         a.click();
       }, mime, 0.95);
     });
@@ -1910,16 +2954,19 @@
     }
 
     document.getElementById('printPdfBtn').addEventListener('click', () => {
-      if (!state) {
-        alert('Draw or upload an AOI and click "Generate" first!');
+      const isSA = document.getElementById('plateLayout').value === 'study_area';
+      if (!state && !(isSA && (studyAreaState.boundaries || activeGeometryForApi))) {
+        alert('Draw or upload an AOI and click "Generate" or "Generate Study Area Map Only" first!');
         return;
       }
       tabPlateBtn.click();
       renderPlate();
-      const pdfBlob = buildPdfBlobFromCanvas(canvas);
+      const dpi = Number(document.getElementById('exportDpi').value) || 300;
+      const exportCanvas = renderHighResExportCanvas(dpi);
+      const pdfBlob = buildPdfBlobFromCanvas(exportCanvas);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(pdfBlob);
-      a.download = 'TerraDrift_Slope_Elevation_Map.pdf';
+      a.download = isSA ? `TerraDrift_Study_Area_Map_${dpi}dpi.pdf` : `TerraDrift_Slope_Elevation_Map_${dpi}dpi.pdf`;
       a.click();
     });
 
