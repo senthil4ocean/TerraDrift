@@ -7,8 +7,8 @@ Uses Python standard library only so Render deployments remain lightweight and
 """
 
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 import csv
+import gc
 import gzip
 import io
 import json
@@ -26,7 +26,8 @@ WORLD_ATLAS_110M_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110
 GEOBOUNDARIES_API_TMPL = 'https://www.geoboundaries.org/api/current/gbOpen/{iso3}/{level}/'
 GEOBOUNDARIES_CREDIT = 'geoBoundaries — www.geoboundaries.org'
 
-_MEMORY_CACHE_MAX = 24
+_MEMORY_CACHE_MAX = 8
+_MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024  # 25 MB cap keeps Render free tier (512 MB RAM) safe from OOM 502s
 _memory_cache = OrderedDict()
 _cache_lock = threading.Lock()
 
@@ -110,19 +111,39 @@ def _mem_set(key, value):
             _memory_cache.popitem(last=False)
 
 
-def _http_get_json(url, timeout=25):
+def _http_get_json(url, timeout=25, max_bytes=_MAX_DOWNLOAD_BYTES):
     req = urllib.request.Request(
         url,
         headers={
-            'User-Agent': 'TerraDrift/1.0',
+            'User-Agent': 'TerraDrift/2.0',
             'Accept-Encoding': 'gzip',
         },
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = resp.read()
+        cl = resp.headers.get('Content-Length')
+        if max_bytes and cl and cl.isdigit() and int(cl) > max_bytes:
+            raise RuntimeError(
+                f'Boundary GeoJSON too large ({int(cl) / 1048576:.1f} MB > {max_bytes / 1048576:.0f} MB limit); skipping to avoid server memory timeout.'
+            )
+        chunks = []
+        total = 0
+        while True:
+            chunk = resp.read(262144)
+            if not chunk:
+                break
+            total += len(chunk)
+            if max_bytes and total > max_bytes:
+                raise RuntimeError(
+                    f'Boundary GeoJSON exceeded {max_bytes / 1048576:.0f} MB limit; skipping to avoid server memory timeout.'
+                )
+            chunks.append(chunk)
+        data = b''.join(chunks)
+        del chunks
         if (resp.headers.get('Content-Encoding') or '').lower() == 'gzip':
             data = gzip.decompress(data)
-    return json.loads(data.decode('utf-8', errors='replace'))
+    text = data.decode('utf-8', errors='replace')
+    del data
+    return json.loads(text)
 
 
 def _iter_coords(geom):
@@ -555,16 +576,31 @@ def _load_geoboundaries_level(iso3, level):
             pass
 
     meta_url = GEOBOUNDARIES_API_TMPL.format(iso3=iso3, level=level)
-    meta = _http_get_json(meta_url, timeout=20)
+    meta = _http_get_json(meta_url, timeout=15, max_bytes=2 * 1024 * 1024)
     if isinstance(meta, list):
         meta = meta[0] if meta else {}
-    gj_url = meta.get('gjDownloadURL') or meta.get('simplifiedGeometryGeoJSON')
-    if not gj_url:
-        raise RuntimeError(f'geoBoundaries returned no gjDownloadURL for {iso3}/{level}')
+    # Prefer simplifiedGeometryGeoJSON (6x-19x smaller -> fast & Render 512MB RAM safe)
+    # Fall back to gjDownloadURL only if simplifiedGeometryGeoJSON is missing or fails.
+    candidate_urls = []
+    for key in ('simplifiedGeometryGeoJSON', 'gjDownloadURL'):
+        u = meta.get(key)
+        if u and u not in candidate_urls:
+            candidate_urls.append(u)
+    if not candidate_urls:
+        raise RuntimeError(f'geoBoundaries returned no download URL for {iso3}/{level}')
 
-    raw_gj = _http_get_json(gj_url, timeout=45)
+    raw_gj = None
+    last_err = None
+    for gj_url in candidate_urls:
+        try:
+            raw_gj = _http_get_json(gj_url, timeout=25, max_bytes=_MAX_DOWNLOAD_BYTES)
+            break
+        except Exception as exc:
+            last_err = exc
+    if raw_gj is None:
+        raise RuntimeError(f'Could not fetch {iso3}/{level}: {last_err}')
+
     raw_feats = raw_gj.get('features') or []
-
     tol = 0.015 if level == 'ADM0' else (0.012 if level == 'ADM1' else 0.005)
     decimals = 4 if level in ('ADM0', 'ADM1') else 5
 
@@ -590,6 +626,8 @@ def _load_geoboundaries_level(iso3, level):
             'bbox': bbox,
             'geometry': geom,
         })
+    del raw_feats, raw_gj
+    gc.collect()
 
     payload = {
         'iso3': iso3,
@@ -656,44 +694,30 @@ def resolve_study_area_boundaries(payload, ee_module=None, ee_initialized=False)
     if country_info.get('coastalFallback'):
         warnings.append(f'AOI centroid sits offshore/coastal; matched nearest country ({country_name}).')
 
+    # Fetch ADM1 and ADM2 sequentially (not concurrently) to halve peak memory on Render free tier (512 MB RAM).
     adm1_data = None
     adm2_data = None
     adm1_feat = None
     adm2_feat = None
-    adm1_err = None
-    adm2_err = None
 
-    def fetch_lvl(lvl):
-        return _load_geoboundaries_level(iso3, lvl)
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        f_adm1 = pool.submit(fetch_lvl, 'ADM1')
-        f_adm2 = pool.submit(fetch_lvl, 'ADM2')
-        try:
-            adm1_data = f_adm1.result()
-        except Exception as exc:
-            adm1_err = exc
-        try:
-            adm2_data = f_adm2.result()
-        except Exception as exc:
-            adm2_err = exc
-
-    if adm1_data is not None:
+    try:
+        adm1_data = _load_geoboundaries_level(iso3, 'ADM1')
         adm1_feat, adm1_coastal = _find_containing_feature(
             adm1_data['features'], cx, cy, aoi_bbox=aoi_bbox, coastal_tol_deg=0.75
         )
         if adm1_coastal and adm1_feat:
             warnings.append(f'Matched nearest coastal ADM1 ({adm1_feat["properties"]["shapeName"]}).')
-    else:
-        warnings.append(f'ADM1 boundaries unavailable for {iso3}: {adm1_err}')
+    except Exception as exc:
+        warnings.append(f'ADM1 boundaries unavailable for {iso3}: {exc}')
 
-    if adm2_data is not None:
+    try:
+        adm2_data = _load_geoboundaries_level(iso3, 'ADM2')
         adm2_feat, adm2_coastal = _find_containing_feature(
             adm2_data['features'], cx, cy, aoi_bbox=aoi_bbox, coastal_tol_deg=0.5
         )
         if adm2_coastal and adm2_feat:
             warnings.append(f'Matched nearest coastal ADM2 ({adm2_feat["properties"]["shapeName"]}).')
-    else:
+    except Exception as exc:
         warnings.append(f'ADM2 boundaries unavailable for {iso3}; falling back to ADM1/country.')
 
     country_adm1_fc = None
